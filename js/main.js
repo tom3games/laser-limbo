@@ -1,11 +1,11 @@
 // 表示・カメラ・入力。姿勢は body.js の Body だけが決める（ここは読んで描くだけ）。ゲームの進行とレーザーは game.js
 import * as THREE from 'three'
-import { Body, NODES, N, HANDLES, BOUNDS } from './body.js?v=3'
-import JA from './lang-ja.js?v=3'
+import { Body, NODES, N, HANDLES, BOUNDS } from './body.js?v=4'
+import JA from './lang-ja.js?v=4'
 import { buildRoom } from './room.js?v=1'
-import EN from './lang-en.js?v=3'
-import KO from './lang-ko.js?v=1'
-import { createGame } from './game.js?v=1'
+import EN from './lang-en.js?v=4'
+import KO from './lang-ko.js?v=2'
+import { createGame } from './game.js?v=2'
 
 const qs = new URLSearchParams(location.search)
 const store = { get(k) { try { return localStorage.getItem(k) } catch (e) { return null } }, set(k, v) { try { localStorage.setItem(k, v) } catch (e) {} } }
@@ -250,15 +250,26 @@ const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), _p = new THREE.Vec
 let depthMode = false, hinted = store.get('ll_hinted') === '1'
 function toScreen(v) { const p = _p.copy(v).project(camera); return { x: (p.x + 1) / 2 * VW, y: (1 - p.y) / 2 * VH, z: p.z } }
 function heldIds() { return new Set([...ptrs.values()].map(p => p.id)) }
+// 骨の線のどこを触っても近い操作点を取る（腕なら手・太ももなら膝・すねなら足・首と頭なら胸）。頭そのものはつかめない（2026-12-20 本人「頭は掴めないようにして」）
+const GRAB_OF = n => /^(head|neck|chest|spineU|clav|sh)/.test(n) ? 'chest' : /^(spineM|spineL|pelvis|hip)/.test(n) ? 'hips' : /^(elbow|wrist|hand)/.test(n) ? 'hand' + n.slice(-1) : /^knee/.test(n) ? 'knee' + n.slice(-1) : /^(ankle|toe|heel)/.test(n) ? 'foot' + n.slice(-1) : null
+const NO_GRAB = new Set(['head'])
+function segDist(px, py, a, b) { const dx = b.x - a.x, dy = b.y - a.y, L = dx * dx + dy * dy, t = L > 0 ? Math.max(0, Math.min(1, ((px - a.x) * dx + (py - a.y) * dy) / L)) : 0; return Math.hypot(a.x + dx * t - px, a.y + dy * t - py) }
 function pick(x, y, touch) {
-  const R = touch ? 46 : 32, held = heldIds(); let best = null
+  const R = touch ? 54 : 34, held = heldIds(); let best = null
   for (const h of HANDLES) {
-    if (held.has(h.id)) continue // 同じ部位を2本の指で取らない
+    if (held.has(h.id) || NO_GRAB.has(h.id)) continue // 同じ部位を2本の指で取らない
     const s = toScreen(body.wp[h.node]), d = Math.hypot(s.x - x, s.y - y)
     if (d > R) continue
     const cd = camera.position.distanceTo(body.wp[h.node])
     // 近い順。ほぼ同じ近さならカメラに近い方
     if (!best || d < best.d - 10 || (Math.abs(d - best.d) <= 10 && cd < best.cd - 0.04)) best = { id: h.id, d, cd }
+  }
+  if (!best) { // 操作点から外れていても、体の線の近くなら取る
+    let bd = touch ? 40 : 24
+    for (let i = 1; i < NODES.length; i++) {
+      const id = GRAB_OF(NODES[i].name); if (!id || held.has(id)) continue
+      const d = segDist(x, y, toScreen(body.wp[NODES[i].parent]), toScreen(body.wp[i])); if (d < bd) { bd = d; best = { id } }
+    }
   }
   return best && best.id
 }
@@ -335,7 +346,7 @@ function draw() {
   activeIds.clear(); for (const p of ptrs.values()) activeIds.add(p.id)
   for (const h of HANDLES) {
     const s = handleS[h.id], active = activeIds.has(h.id), held = body.tasks.get(h.id)?.kind === 'hold'
-    s.visible = inputOn && !LLhide; s.position.copy(body.wp[h.node]); const sc = camD * (coarse ? 0.034 : 0.026) * (active ? 1.25 : 1); s.scale.set(sc, sc, 1)
+    s.visible = inputOn && !LLhide && h.id !== 'head'; s.position.copy(body.wp[h.node]); const sc = camD * (coarse ? 0.034 : 0.026) * (active ? 1.25 : 1); s.scale.set(sc, sc, 1)
     s.material.color.set(active ? 0xffb547 : held ? 0x9fd3ff : 0xffffff); s.material.opacity = active ? 1 : held ? 0.7 : 0.42
     const t = body.tasks.get(h.id), ts = tgtS[h.id], tl = tgtL[h.id]
     const gap = t && t.kind === 'drag' ? t.goal.distanceTo(body.wp[h.node]) : 0
@@ -363,7 +374,7 @@ function draw() {
   game.draw()
   renderer.render(scene, camera)
   game.afterRender()
-  if (inputOn && !hinted) { const f = $('#finger'), p = toScreen(body.wp[N.head]); f.style.left = p.x + 'px'; f.style.top = p.y + 'px'; f.classList.add('on') } else $('#finger').classList.remove('on')
+  if (inputOn && !hinted) { const f = $('#finger'), p = toScreen(body.wp[N.chest]); f.style.left = p.x + 'px'; f.style.top = p.y + 'px'; f.classList.add('on') } else $('#finger').classList.remove('on')
 }
 // 描画のコマ間隔がいくつでも、体は固定 1/60 秒で進める（30fps なら1コマに2ステップ）
 function tick(dt) { acc += dt; let n = 0; while (acc >= STEP - 1e-9 && n < 5) { simStep(); acc -= STEP; n++ } if (n === 5) acc = 0 }

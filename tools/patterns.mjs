@@ -1,7 +1,7 @@
 // node tools/patterns.mjs : 回避可能性の検証（指示書26章）
 // 代表姿勢を本物の Body（指で引く操作と同じ grab/drag/release）で作り、各パターンを1つ以上の姿勢で抜けられるかを数える。
 // 姿勢は左右反転も数える（体は左右対称）。作るのにかかった秒（指を動かし始めてから落ち着くまで）も出す
-import { Body } from '../js/body.js?v=3'
+import { Body } from '../js/body.js?v=4'
 import { PATTERNS, capsulesOf, clearance2D, NC, COLLIDERS } from '../js/laser-core.js'
 import * as THREE from 'three'
 const V = THREE.Vector3, dt = 1 / 60

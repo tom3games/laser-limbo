@@ -1,7 +1,7 @@
 // ゲームの進行（タイトル→遊び方→開始の演出→レーザー→結果）・当たり判定の実行・音・画面。
 // 体の姿勢は body.js だけが決める。ここは体を読んで、レーザーを動かし、当たったかを数える（指示書44章の 9〜11）
-import { ZS, Z_END, NEAR, NC, COLLIDERS, LASER_R, capsulesOf, segSeg, lastST, lineAt, makeRun, PATTERNS, needToClear } from './laser-core.js?v=1'
-import { buildLaserView } from './laser-view.js?v=1'
+import { ZS, Z_END, NEAR, NC, COLLIDERS, LASER_R, capsulesOf, segSeg, lastST, lineAt, makeRun, PATTERNS, needToClear } from './laser-core.js?v=2'
+import { buildLaserView } from './laser-view.js?v=2'
 
 const $ = s => document.querySelector(s)
 const S = () => (typeof Snd !== 'undefined' ? Snd : null)
@@ -15,7 +15,26 @@ export function createGame(o) {
   S()?.def(sfx)
   const play = (k, opt) => S()?.play(k, opt)
   let muted = store.get('ll_mute') === '1'; S()?.setMute(muted)
-  addEventListener('pointerdown', () => { const s = S(); if (s) { s.init(); if (!s.loops.hum && (G.mode !== 'title')) s.loop('hum', 'snd/hum.mp3', 0.16) } }, true)
+  // 音を起こす: iPhone の WebKit は指の pointerdown では AudioContext を起こせない（touchend・click が要る）。全部で init する（2回目以降は止まっていれば resume だけ）
+  for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click']) addEventListener(ev, () => { const s = S(); if (s) { s.init(); if (!s.loops.hum && G.mode !== 'title') s.loop('hum', 'snd/hum.mp3', VOL.hum) } }, true)
+  // BGM と持続音（2026-12-20 本人「音も入れてよ」「レーザーの効果音はびぃぃぃんって感じやろ」）。音量は素材をどれも約 -16 LUFS にそろえた上での倍率
+  const VOL = { bgm: 0.3, bgmPractice: 0.2, bgmResult: 0.14, hum: 0.12, beamMin: 0.12, beamMax: 0.55 }
+  function music(v) { // 曲は頭から鳴らし直さない（流れている時は音量だけ変える）
+    const s = S(); if (!s) return; s.init(); const l = s.loops.bgm
+    if (!v) { if (l) s.loop('bgm', null, 0, 0.8); return }
+    if (l && l.node) { l.vol = v; const g = l.g.gain; g.cancelScheduledValues(s.now()); g.setTargetAtTime(v, s.now(), 0.3) } else if (l) l.vol = v; else s.loop('bgm', 'snd/bgm.mp3', v, 0.8)
+  }
+  // レーザーの持続音（電気のうなり）: 形成で低い音から立ち上がり、近づくほど高く大きくなる。消えたら静かに止む
+  let beamOn = false
+  function beamSound() {
+    const s = S(); if (!s || !s.ctx) return
+    let c = -1; for (const L of G.lasers) if (L.phase === 'form') c = Math.max(c, 0); else if (L.phase === 'move' && L.z > -1.5) c = Math.max(c, 1 - Math.min(1, Math.max(0, L.z / ZS)))
+    if (c >= 0 && !beamOn) { beamOn = true; if (!s.loops.beam) s.loop('beam', 'snd/beam.wav', 0.0001, 0.05) }
+    const l = s.loops.beam; if (!l || !l.node) return
+    const t = s.now(), gain = c < 0 ? 0.0001 : VOL.beamMin + (VOL.beamMax - VOL.beamMin) * Math.pow(c, 1.5), rate = c < 0 ? 0.6 : 0.72 + 0.5 * c
+    l.g.gain.setTargetAtTime(gain, t, c < 0 ? 0.12 : 0.05); l.node.playbackRate.setTargetAtTime(rate, t, c < 0 ? 0.2 : 0.06)
+    if (c < 0) beamOn = false
+  }
 
   // ---------------------------------------------------------------- 状態
   const G = {
@@ -36,7 +55,7 @@ export function createGame(o) {
       grp.lasers.push(L); G.lasers.push(L)
     }
     G.groups.push(grp)
-    play('warn', { vol: 0.55 }); room.setAlarm(true)
+    play('warn', { vol: 0.7 }); room.setAlarm(true)
     return grp
   }
   const _seg = new Float64Array(4)
@@ -46,11 +65,11 @@ export function createGame(o) {
     for (let i = 0; i < NC; i++) { const k = i * 6, r = COLLIDERS[i].r; bodyMinZ = Math.min(bodyMinZ, capsNow[k + 2] - r, capsNow[k + 5] - r); bodyMaxZ = Math.max(bodyMaxZ, capsNow[k + 2] + r, capsNow[k + 5] + r) }
     for (const L of G.lasers) {
       L.tw += dt
-      if (L.phase === 'warn') { if (L.tw >= L.grp.p.warn) { L.phase = 'form'; L.tw = 0; play('form', { vol: 0.5 }) } continue }
+      if (L.phase === 'warn') { if (L.tw >= L.grp.p.warn) { L.phase = 'form'; L.tw = 0; play('form', { vol: 0.5 }); const sb = S()?.loops.beam; if (sb && sb.node) sb.node.playbackRate.setValueAtTime(0.5, S().now()) } continue }
       if (L.phase === 'form') { L.u = Math.min(1, L.tw / 0.18); if (L.u >= 1) { L.phase = 'move'; L.tw = 0; if (!G.lasers.some(M => M.phase === 'warn')) room.setAlarm(null) } continue }
       if (L.phase !== 'move') continue
       L.zP = L.z; L.lineP.set(L.line); L.z -= L.v * dt; lineAt(L.spec, L.z, L.mirror, L.line)
-      if (!L.sounded && L.z < 1.2) { L.sounded = true; play('pass', { vol: 0.35 }) }
+      if (!L.sounded && L.z < 1.2) { L.sounded = true; play('pass', { vol: 0.5 }) }
       // 体の奥行きの範囲に入っている時だけ細かく調べる
       const zHi = Math.max(L.zP, L.z), zLo = Math.min(L.zP, L.z)
       if (zLo > bodyMaxZ + 0.01 || zHi < bodyMinZ - 0.01) { if (!L.passed && L.z < bodyMinZ - 0.05) pass(L); continue }
@@ -103,7 +122,7 @@ export function createGame(o) {
     L.z = pt.z; lineAt(L.spec, L.z, L.mirror, L.line)
     G.hit = { part, need, nearPart, unstable: body.state !== 'stand' || body.comMargin < -0.01, practice: L.grp.practice, kind: L.spec.k, pattern: L.grp.p.id, pt: pt.toArray(), idxs, t: G.t }
     view.showHit(capsLerp, idxs, pt)
-    play('zap', { vol: 0.9 }); play('grunt', { vol: 0.75, delay: 0.05 })
+    play('zap', { vol: 0.9 }); play('grunt', { vol: 0.75, delay: 0.05 }); S()?.duck(0.35, 1.2)
     flash(L.grp.practice ? 0.35 : 0.8)
     if (L.grp.practice) { for (const M of L.grp.lasers) M.phase = 'stop'; G.practiceHitT = 0.9; return }
     for (const M of G.lasers) M.phase = M.phase === 'move' ? 'stop' : M.phase === 'warn' ? 'gone' : M.phase
@@ -175,7 +194,7 @@ export function createGame(o) {
   function toTitle() {
     G.mode = 'title'; G.paused = false; clearLasers(); o.releaseAll(); body.reset(true); capsInit = false
     view.setDoors(0); G.gateGlow = 0; renderer.toneMappingExposure = 1.05
-    showView('#vTitle'); hud('title'); o.onInput(false); renderBest()
+    showView('#vTitle'); hud('title'); o.onInput(false); renderBest(); music(0); S()?.loop('hum', null)
   }
   function startRun(full) {
     clearLasers(); o.releaseAll(); body.reset(true); capsInit = false
@@ -184,12 +203,12 @@ export function createGame(o) {
     G.mode = 'intro'; G.phaseT = 0; G.introLen = full ? 3.4 : 1.9; G.paused = false
     view.setDoors(full ? 0 : 1); if (full) renderer.toneMappingExposure = 0.12
     showView(null); hud('intro'); o.onInput(true)
-    const s = S(); if (s) { s.init(); s.loop('hum', 'snd/hum.mp3', 0.16) }
+    const s = S(); if (s) { s.init(); s.loop('hum', 'snd/hum.mp3', VOL.hum) } music(VOL.bgm)
   }
   function startPractice() {
     clearLasers(); o.releaseAll(); body.reset(true); capsInit = false
     G.mode = 'practice'; G.paused = false; view.setDoors(1); G.gateGlow = 0.4; renderer.toneMappingExposure = 1.05
-    showView(null); hud('practice'); o.onInput(true)
+    showView(null); hud('practice'); o.onInput(true); music(VOL.bgmPractice)
   }
   function finish(clear) {
     if (clear) { G.mode = 'clearing'; G.phaseT = 0; view.setDoors(0); play('clear', { vol: 0.8 }); room.setAlarm(false); G.result = { clear: true }; o.onInput(false); return }
@@ -203,7 +222,7 @@ export function createGame(o) {
     const better = !G.best || rec.d > G.best.d || (rec.d === G.best.d && rec.t > G.best.t)
     if (better) { G.best = rec; store.set('ll_best', JSON.stringify(rec)) }
     G.result = { clear, rec, newBest: better, hit: G.hit }
-    renderResult(); showView('#vResult'); hud('result')
+    renderResult(); showView('#vResult'); hud('result'); music(VOL.bgmResult)
   }
   function lineSpans(el, parts) { el.textContent = ''; for (const p of parts) { const s = document.createElement('span'); s.textContent = p; el.appendChild(s) } }
   function hitTexts() {
@@ -283,6 +302,7 @@ export function createGame(o) {
   // ---------------------------------------------------------------- 描画の前後
   function frame(dt) {
     if (G.nearFx > 0) G.nearFx -= dt
+    beamSound()
     // 遊んでいる間の表示（数字だけ）
     if (!$('#topPlay').hidden) { $('#hDodge').textContent = `${G.dodged}/${G.total}`; $('#hLv').textContent = G.lv; $('#hTime').textContent = fmt(G.t) }
   }

@@ -26,6 +26,8 @@ body{height:100%;overflow:hidden;-webkit-user-select:none;user-select:none;-webk
 button{font-family:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 svg{display:block}
 #c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+/* 結果・遊び方・一時停止の間は後ろの 3D を押せない（広告の近くに押せる物を残さない。ad-check の「結果の重なりの後ろの操作」の型） */
+body:has(.view:not([hidden])) #c{pointer-events:none}
 #flash{position:fixed;inset:0;background:radial-gradient(ellipse at center,rgba(255,40,20,0) 30%,rgba(255,30,10,.55));opacity:0;pointer-events:none;z-index:1;transition:opacity .5s}
 .ui{position:fixed;inset:0;pointer-events:none;z-index:2}
 .ui button{pointer-events:auto}
@@ -123,7 +125,7 @@ svg{display:block}
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 </head>
 <body>
-<canvas id="c" tabindex="0"></canvas>
+<canvas id="c"></canvas>
 <div id="flash"></div>
 <div class="ui">
   <div class="top" id="topPractice" hidden>
@@ -195,6 +197,6 @@ svg{display:block}
 
 <script src="sfx.js?v=1"></script>
 <script src="support.js?v=1" data-ja="缶コーヒー" data-en="a can of coffee" data-ko="캔커피" defer></script>
-<script type="module" src="./js/main.js?v=5"></script>
+<script type="module" src="./js/main.js?v=6"></script>
 </body>
 </html>

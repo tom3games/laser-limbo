@@ -93,3 +93,12 @@
 - 検査の結果（2026-12-20 最後）: verify.mjs 113 ok / 0 fail（Phase 1〜8・chromium と webkit）。途中で見つけて直した: 読み込み画面が消える 0.45秒の間、透明なのに指を受け止めていた（webkit で掴めなかった）／結果の画が後から撮れた時に出なかった／遊び方の次へが 3ページ目だけ 2px ずれた
 - 横丁の登録は書いた（組み立て・デプロイはまだ）: portal の games・alts・en・en-pages-c・ko/ru/zh-tw・tools/verify READY・start-ad-pick、portal-content の ja/laser-limbo.md・memo・_keywords.tsv・shots.tsv、写真 portal/assets/shots/laser-limbo-{1,2}.webp（node tools/portal-shots.mjs）
 - git: 公開用に履歴を1つにまとめた（作者 tom3games）。前の履歴はローカルの枝 backup-before-public に残した
+
+## 2026-12-20 夜 本人の感想への直し（広告・音・寝転がり・頭をつかめない）
+- 本人: 「結果画面に広告ない」「音も入れてよ」「ずっと寝転がってるだけでいいし 操作もしづらいし、すぐこける」「あんまり転ばないように（踏ん張る）」「頭は掴めないように」「効果音はびぃぃぃん」
+- 広告: 3D のキャンバスに tabindex="0" があり、広告の判定が「押せる物」と数えていた（結果 near:c・スタート near:c / push:c）。tabindex を外し、画面（.view）が出ている間はキャンバスを押せなくした。スタートの `?` は portal/tools/ad-audit.mjs が「はじめる」を押さず遊び方のページに行かなかったため（START_PRE に laser-limbo を足した）
+- 音: iPhone の WebKit は指の pointerdown では AudioContext が起きない。pointerup・touchend・click でも init。BGM snd/bgm.mp3（グリッチ・約 -16 LUFS）を遊ぶ間 0.3・練習 0.2・結果 0.14 で流す（タイトルでは止める）。レーザーの持続音 snd/beam.wav（電気のうなり）を形成で低い音（0.5 倍速）から立ち上げ、近づくほど高く（0.72→1.22 倍）大きく（0.12→0.55）。当たると BGM を 1.2 秒下げる。予告 0.55→0.7・通過 0.35→0.5
+- 寝転がり: 床から開く V 字（足を閉じて立てば脚の外を抜け、寝た体に当たる）のパターンを7つ足した（floor-v・floor-half・duck-v・limbo-v・half-high・drop-v）。tools/patterns.mjs で 44/44 抜けられる・tools/strategy.mjs（390x844・指の PointerEvent）で 寝たまま 31/44 抜け・通常の1回で平均 3.0/30 本目まで・全クリア 0/200（前は寝たまま全部抜けた）
+- 頭: つかめない（押すと胸）。操作点から外れても骨の線の近くなら取る（前腕→手・太もも→膝・すね→足）。指の半径 46→54px。遊び方の文言を3言語で直した
+- verify 117/117（chromium・webkit）。足した検査: 頭はつかめない・寝たまま V 字に当たる
+- 転びにくくする直し（js/body.js）は途中: 踏ん張り（傾いて重心が足の端に近いと足を開く）・骨盤を脚が届く範囲に置く・押しの上限で、指で引いた時の転倒は 47/200 → 18/200（0.45m 引きで 11→2）。ただし verify が 18 件落ちる（ふつうに曲げただけで足が動く・頭を引いても転ばなくなり深いしゃがみからの姿勢リセットで転ぶ 等）ので、この版には入れていない。作業中の body.js は .wip/body-brace.js（git に入れていない）、続きの手順は .wip/progress.md

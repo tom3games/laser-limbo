@@ -14,3 +14,5 @@
 - snd/siren.mp3: Sirens and Alarm Noise / aquinn / CC0
 - snd/cloth.mp3: 50 RPG sound effects / Kenney / CC0
 - snd/grunt_01.mp3〜grunt_03.mp3: Little Grunts / crueltyinc / CC0
+- snd/beam.wav: Electric Buzz / themightyglider / CC0（OpenGameArt。1秒に切って音量をそろえ、ループの持続音にした）
+- snd/bgm.mp3: 「グリッチ」/ 自作の BGM（tom3games の BGM 置き場の手持ち）

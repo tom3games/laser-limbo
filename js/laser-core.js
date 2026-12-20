@@ -1,6 +1,6 @@
 // レーザーの定義・パターン・人体との当たり判定（描画なし。node でもブラウザでも同じ物を使う）
 // 座標は body.js と同じ: X=左右（キャラの右が +X）, Y=上, Z=通路の奥行き（+Z が奥。レーザーは奥から -Z へ進む）
-import { N } from './body.js?v=3'
+import { N } from './body.js?v=4'
 
 export const CW = 1.05, CH = 2.5 // 通路の半幅・高さ（main.js の通路と同じ値）
 export const ZS = 10             // レーザーが生まれる門の位置（体から 10m 奥）
@@ -97,6 +97,10 @@ export function lineAt(spec, z, mirror, out) {
 // ---------------------------------------------------------------- パターン（回避できる配置を手で設計し、tools/patterns.mjs で代表姿勢に当てて確かめる: 指示書25・26章）
 // warn: 予告の秒, app: 門から体まで来る秒（速さは 10m/app）, gap: 通り過ぎてから次の予告までの秒
 // lv: 難しさ（1 初級〜4 最上級: 指示書30章）。mirror: 左右反転してよい
+// 床から開く V 字（2026-12-20 本人「ずっと寝転がってるだけでいい」）: 足を閉じて立っていれば脚の外を抜け、寝転んだ体（床から 25cm・左右 ±25cm）には当たる
+const FV_Y = -0.62, FV_DEG = 72
+const FV = [{ k: 'd', x: 0, y: FV_Y, deg: FV_DEG }, { k: 'd', x: 0, y: FV_Y, deg: 180 - FV_DEG }]
+const FH = { k: 'd', x: 0, y: FV_Y, deg: FV_DEG } // V の片側だけ
 export const PATTERNS = [
   // 初級: 1本・遅い・頭か腰を動かすだけ
   { id: 'head-high', lv: 1, warn: 1.5, app: 4.6, gap: 1.0, mirror: false, lasers: [{ k: 'h', y: 1.6 }] },
@@ -105,12 +109,15 @@ export const PATTERNS = [
   { id: 'tilt-low', lv: 1, warn: 1.4, app: 4.4, gap: 1.0, mirror: true, lasers: [{ k: 'd', x: 0, y: 1.62, deg: 14 }] },
   { id: 'hand-gap', lv: 1, warn: 1.4, app: 4.2, gap: 1.0, mirror: true, lasers: [{ k: 'v', x: 0.265 }] },
   { id: 'neck', lv: 1, warn: 1.4, app: 4.2, gap: 1.1, mirror: false, lasers: [{ k: 'h', y: 1.54 }] },
+  { id: 'floor-v', lv: 1, warn: 1.5, app: 4.6, gap: 1.1, mirror: false, lasers: FV },
+  { id: 'floor-half', lv: 1, warn: 1.4, app: 4.4, gap: 1.1, mirror: true, lasers: [FH] },
   // 中級: 水平と垂直・複数・足や腕も使う
   { id: 'gate-narrow', lv: 2, warn: 1.3, app: 3.8, gap: 1.0, mirror: false, lasers: [{ k: 'v', x: 0.27 }, { k: 'v', x: -0.27 }] },
   { id: 'corner', lv: 2, warn: 1.3, app: 3.8, gap: 1.0, mirror: true, lasers: [{ k: 'h', y: 1.56 }, { k: 'v', x: 0.27 }] },
   { id: 'diag-mid', lv: 2, warn: 1.3, app: 3.6, gap: 1.0, mirror: true, lasers: [{ k: 'd', x: 0, y: 1.3, deg: 32 }] },
   { id: 'chest-high', lv: 2, warn: 1.3, app: 3.6, gap: 1.1, mirror: false, lasers: [{ k: 'h', y: 1.38 }] },
   { id: 'side-arm', lv: 2, warn: 1.3, app: 4.0, gap: 1.0, mirror: true, lasers: [{ k: 'v', x: 0.22 }] },
+  { id: 'duck-v', lv: 2, warn: 1.3, app: 4.0, gap: 1.1, mirror: false, lasers: [{ k: 'h', y: 1.56 }, ...FV] },
   { id: 'rising', lv: 2, warn: 1.2, app: 3.6, gap: 1.0, mirror: false, lasers: [{ k: 'h', y0: 2.2, y: 1.42 }] },
   // 上級: 斜め・狭い開口・前の姿勢から素早く
   { id: 'diag-steep', lv: 3, warn: 1.1, app: 3.0, gap: 0.9, mirror: true, lasers: [{ k: 'd', x: -0.3, y: 1.2, deg: 55 }] },
@@ -118,6 +125,8 @@ export const PATTERNS = [
   { id: 'x-cross', lv: 3, warn: 1.1, app: 3.0, gap: 1.0, mirror: false, lasers: [{ k: 'd', x: 0, y: 1.55, deg: 22 }, { k: 'd', x: 0, y: 1.55, deg: -22 }] },
   { id: 'low-corner', lv: 3, warn: 1.1, app: 2.8, gap: 0.9, mirror: true, lasers: [{ k: 'h', y: 1.5 }, { k: 'v', x: -0.275 }] },
   { id: 'sweep-side', lv: 3, warn: 1.1, app: 2.8, gap: 0.9, mirror: true, lasers: [{ k: 'v', x0: 0.8, x: 0.25 }] },
+  { id: 'limbo-v', lv: 3, warn: 1.2, app: 3.2, gap: 1.0, mirror: false, lasers: [{ k: 'h', y: 1.45 }, ...FV] },
+  { id: 'half-high', lv: 3, warn: 1.1, app: 3.0, gap: 1.0, mirror: true, lasers: [FH, { k: 'h', y: 1.5 }] },
   { id: 'chest-fast', lv: 3, warn: 1.0, app: 2.8, gap: 1.0, mirror: false, lasers: [{ k: 'h', y: 1.28 }] },
   // 最上級: 高さが変わる・複合・姿勢の切り替え
   { id: 'drop', lv: 4, warn: 1.0, app: 2.6, gap: 0.9, mirror: false, lasers: [{ k: 'h', y0: 1.75, y: 1.3 }] },
@@ -125,6 +134,7 @@ export const PATTERNS = [
   { id: 'box', lv: 4, warn: 1.0, app: 2.4, gap: 0.9, mirror: true, lasers: [{ k: 'h', y: 1.4 }, { k: 'v', x: 0.29 }] },
   { id: 'x-low', lv: 4, warn: 0.9, app: 2.4, gap: 0.9, mirror: false, lasers: [{ k: 'd', x: 0, y: 1.42, deg: 18 }, { k: 'd', x: 0, y: 1.42, deg: -18 }] },
   { id: 'sweep-drop', lv: 4, warn: 0.9, app: 2.2, gap: 0.9, mirror: true, lasers: [{ k: 'v', x0: 0.8, x: 0.28 }, { k: 'h', y0: 1.9, y: 1.5 }] },
+  { id: 'drop-v', lv: 4, warn: 1.0, app: 2.8, gap: 1.0, mirror: false, lasers: [{ k: 'h', y0: 1.75, y: 1.42 }, ...FV] },
   { id: 'final', lv: 4, warn: 1.0, app: 2.2, gap: 1.2, mirror: false, lasers: [{ k: 'h', y: 1.37 }, { k: 'v', x: 0.29 }, { k: 'v', x: -0.29 }] },
 ]
 

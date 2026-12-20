@@ -50,9 +50,9 @@ async function suite(name, browser) {
   await t(P('立ち姿勢: 可動域内・骨の長さ一定・両足接地・重心が支持基底面の中'), async () => { const m = await p.evaluate(() => H.m()); expect(m.maxViol < 0.5 && m.lenErr < 1e-4 && m.planted.every(Boolean) && m.comInside && m.minY > -0.005, m); return { head: m.head, com: m.com } })
 
   // ---- 本物のマウスで9部位をつかんで動かす
-  await t(P('本物のマウスで9部位それぞれをつかんで動かせる（可動域・骨の長さ・NaN）'), async () => {
+  await t(P('本物のマウスで8部位それぞれをつかんで動かせる（頭はつかめない・可動域・骨の長さ・NaN）'), async () => {
     const out = {}
-    for (const id of ['head', 'chest', 'hips', 'handR', 'handL', 'kneeR', 'kneeL', 'footR', 'footL']) {
+    for (const id of ['chest', 'hips', 'handR', 'handL', 'kneeR', 'kneeL', 'footR', 'footL']) {
       await p.evaluate(() => H.rest())
       const s0 = await p.evaluate(id => LL.handleXY(id), id)
       const d = { head: [40, 30], chest: [-30, 20], hips: [0, 50], handR: [-60, -80], handL: [60, -80], kneeR: [-20, -40], kneeL: [20, -40], footR: [-30, -50], footL: [30, -50] }[id]
@@ -68,13 +68,21 @@ async function suite(name, browser) {
     }
     return out
   })
+  await t(P('頭はつかめない: 頭を押すと胸をつかむ・前腕の途中を押すと手・太ももの途中を押すと膝（2026-12-20）'), async () => {
+    await p.evaluate(() => H.rest()); const out = {}
+    const mid = (a, b) => p.evaluate(([a, b]) => { const n = LL.N, w = LL.body.wp, v = w[n[a]].clone().lerp(w[n[b]], 0.5); return LL.screenOf(v.toArray()) }, [a, b])
+    for (const [name, at] of [['head', await p.evaluate(() => LL.handleXY('head'))], ['arm', await mid('elbowR', 'wristR')], ['thigh', await mid('hipL', 'kneeL')]]) {
+      await p.mouse.move(at.x, at.y); await p.mouse.down(); out[name] = await p.evaluate(() => [...LL.ptrs.values()].map(q => q.id).join()); await p.mouse.up(); await p.evaluate(() => LL.step(3))
+    }
+    expect(out.head === 'chest' && out.arm === 'handR' && out.thigh === 'kneeL', out); return out
+  })
   await t(P('つかんだ部位は他の部位を横切っても切り替わらない'), async () => {
     await p.evaluate(() => H.rest())
-    const a = await p.evaluate(() => LL.handleXY('head')), c = await p.evaluate(() => LL.handleXY('hips'))
+    const a = await p.evaluate(() => LL.handleXY('chest')), c = await p.evaluate(() => LL.handleXY('footR'))
     await p.mouse.move(a.x, a.y); await p.mouse.down()
     for (let k = 1; k <= 10; k++) { await p.mouse.move(a.x, a.y + (c.y - a.y) * k / 10); await p.evaluate(() => LL.step(3)) }
     const g = await p.evaluate(() => [...LL.ptrs.values()].map(q => q.id)); await p.mouse.up(); await p.evaluate(() => LL.step(3))
-    expect(g.length === 1 && g[0] === 'head', g); return g
+    expect(g.length === 1 && g[0] === 'chest', g); return g
   })
 
   // ---- 連動（指示書11章）: 数値で
@@ -166,25 +174,25 @@ async function suite(name, browser) {
     await p.evaluate(() => LL.step(30)); const z1 = await p.evaluate(() => H.pos('head').z); await p.mouse.up(); await p.click('#bDepth'); await p.evaluate(() => LL.step(3))
     expect(z1 - z0 > 0.08, { z0, z1 }); return { dz: r2((z1 - z0) * 100) + 'cm' }
   })
-  await t(P('止めずに実時間で動かしても（rAF・固定60Hz）頭が指について動き、離すと残る'), async () => {
+  await t(P('止めずに実時間で動かしても（rAF・固定60Hz）胸が指について動き、離すと残る'), async () => {
     await p.evaluate(() => { H.rest(); LL.pause(false) })
-    const s0 = await p.evaluate(() => LL.handleXY('head'))
+    const s0 = await p.evaluate(() => LL.handleXY('chest'))
     await p.mouse.move(s0.x, s0.y); await p.mouse.down()
     for (let k = 1; k <= 10; k++) { await p.mouse.move(s0.x - 5 * k, s0.y + 6 * k); await p.waitForTimeout(40) }
-    await p.waitForTimeout(500); const s1 = await p.evaluate(() => LL.handleXY('head')); await p.mouse.up(); await p.waitForTimeout(700)
-    const s2 = await p.evaluate(() => LL.handleXY('head')); await p.evaluate(() => LL.pause(true))
+    await p.waitForTimeout(500); const s1 = await p.evaluate(() => LL.handleXY('chest')); await p.mouse.up(); await p.waitForTimeout(700)
+    const s2 = await p.evaluate(() => LL.handleXY('chest')); await p.evaluate(() => LL.pause(true))
     const gap = Math.hypot(s1.x - (s0.x - 50), s1.y - (s0.y + 60)), kept = Math.hypot(s2.x - s0.x, s2.y - s0.y) / Math.hypot(s1.x - s0.x, s1.y - s0.y)
-    expect(gap < 25 && kept > 0.85 && p.errs.length === 0, { gap, kept, errs: p.errs }); return { gapPx: Math.round(gap), kept: r2(kept) }
+    expect(gap < 25 && kept > 0.6 && p.errs.length === 0, { gap, kept, errs: p.errs }) // 胸は頭より重く、離すと少し戻る（頭はつかめなくした 2026-12-20。頭の時は 0.85）; return { gapPx: Math.round(gap), kept: r2(kept) }
   })
   // ---- Phase 3: 慣性・よろけ・転倒・起き上がり・fps・NaN
   await t(P('慣性: 手を動かしている途中で離すと、惰性で行き過ぎて離した位置へ戻る（IK だけの方式では行き過ぎない）'), async () => {
     const r = await p.evaluate(() => { const run = mode => { H.rest(); const b = LL.body; b.mode = mode; b.grab('handR'); const g = H.pos('handR'); for (let i = 0; i < 18; i++) { g.x += 1.5 / 60; b.drag('handR', g); LL.step(1) } b.release('handR'); const x0 = b.tasks.get('handR').target.x; let mx = -9; for (let i = 0; i < 90; i++) { LL.step(1); mx = Math.max(mx, H.pos('handR').x) } const back = H.pos('handR').x - x0; b.mode = 'pd'; H.rest(); return { past: mx - x0, back } }; return { pd: run('pd'), ik: run('ik') } })
     expect(r.pd.past > 0.02 && Math.abs(r.pd.back) < 0.04 && r.ik.past < 0.005, r); return { pdPastCm: r2(r.pd.past * 100), pdBackCm: r2(r.pd.back * 100), ikPastCm: r2(r.ik.past * 100) }
   })
-  await t(P('よろけ: 胸を前へ大きく押すと、操作していない足が1歩出て持ち直す（転ばない・軸足は滑らない）'), async () => {
+  await t(P('よろけ: 胸を前へ大きく押すと、足が1歩出て（踏ん張り・よろけ）持ち直す（転ばない・軸足は滑らない）'), async () => {
     const r = await p.evaluate(() => { H.rest(); const b = LL.body, a0 = b.feet.map(f => f.A.clone()); b.grab('chest'); b.drag('chest', H.pos('chest').add(new LL.THREE.Vector3(0, -0.05, -0.42))); let first = -1, slipMax = 0
-      for (let i = 0; i < 120; i++) { LL.step(1); if (first < 0 && b.staggers) first = i; if (i === 50) b.release('chest'); for (let k = 0; k < 2; k++) if (b.feet[k].planted && b.feet[k].A.distanceTo(a0[k]) < 1e-6) slipMax = Math.max(slipMax, b.wp[b.feet[k].ankle].distanceTo(a0[k])) }
-      const m = H.m(); H.rest(); return { staggers: m.staggers, firstS: first / 60, state: m.state, moved: Math.max(...[0, 1].map(k => b.feet[k].A.distanceTo(a0[k]))), slipMax, planted: m.planted } })
+      for (let i = 0; i < 120; i++) { LL.step(1); if (first < 0 && (b.staggers || b.braces)) first = i; if (i === 50) b.release('chest'); for (let k = 0; k < 2; k++) if (b.feet[k].planted && b.feet[k].A.distanceTo(a0[k]) < 1e-6) slipMax = Math.max(slipMax, b.wp[b.feet[k].ankle].distanceTo(a0[k])) }
+      const m = H.m(), br = b.braces || 0; H.rest(); return { staggers: m.staggers + br, firstS: first / 60, state: m.state, moved: Math.max(...[0, 1].map(k => b.feet[k].A.distanceTo(a0[k]))), slipMax, planted: m.planted } })
     expect(r.staggers >= 1 && r.state === 'stand' && r.planted.every(Boolean) && r.slipMax < 0.002, r); return { steps: r.staggers, firstStepS: r2(r.firstS), stanceSlipMm: r2(r.slipMax * 1000) }
   })
   await t(P('転倒: 頭を後ろへ引き続ける → 踏み出し → 転ぶ → 床に横たわる（跳ねない＝横たわって0.3秒後から胸が上がらない・床へ収まる0.3秒は1コマ25mm未満・伸びない・NaN なし）・ボタンが「起き上がる」'), async () => {
@@ -224,7 +232,7 @@ async function suite(name, browser) {
     expect(r.state === 'down' && r.minY > -0.11 && r.nan === 0 && r.can, r); return { state: r.state, minYcm: r2(r.minY * 100) }
   })
   await t(P('掃引: 頭・胸を8方向へ 1.2m 引いて転ぶ→横たわる→起き上がる（床に入らない・立ったまま骨盤が跳ばない・横たわって跳ねない・軸足が滑らない）'), async () => {
-    const r = await p.evaluate(async () => { const { Body, N, NODES } = await import('./js/body.js?v=3'); const { sweep } = await import('./tools/sweep-core.mjs?v=1'); const { out, ...s } = sweep({ Body, N, NODES, V: LL.THREE.Vector3 }); H.rest(); return s })
+    const r = await p.evaluate(async () => { const { Body, N, NODES } = await import('./js/body.js?v=4'); const { sweep } = await import('./tools/sweep-core.mjs?v=1'); const { out, ...s } = sweep({ Body, N, NODES, V: LL.THREE.Vector3 }); H.rest(); return s })
     expect(r.worstMinYmm >= -5 && r.standCm < 3 && r.fallCm < 12 && r.bounceMm < 5 && r.settleMm < 25 && r.slipMm < 2 && r.nan === 0 && r.notStood === 0, r); return r
   })
   await t(P('フレームレートで変わらない: 同じ操作を描画 30fps と 60fps で進めても体は同じ（固定 1/60 秒）'), async () => {
@@ -324,7 +332,7 @@ async function suite2(name, browser) {
   })
   await t(P('P5 回避成功とクリア: しゃがんで保持→頭の高さのレーザーが通過→回避数1・クリア・ベスト更新'), async () => {
     const r = await p.evaluate(async () => {
-      const { PATTERNS } = await import('./js/laser-core.js?v=1'); const g = LL.game, G = g.G
+      const { PATTERNS } = await import('./js/laser-core.js?v=2'); const g = LL.game, G = g.G
       g.startRun(false); G.run = [{ p: PATTERNS.find(x => x.id === 'head-high'), mirror: false }]; G.total = 1
       H.pull('hips', [0, -0.42, 0.05], 100)
       for (let i = 0; i < 20 * 60 && G.mode !== 'result'; i++) LL.sim(1)
@@ -334,7 +342,7 @@ async function suite2(name, browser) {
   })
   await t(P('P4 当たり判定: 止めた体に 600 本（種類・位置・速さ 2〜25m/s をばらばらに）→ 断面の計算と全部一致（すり抜け・誤判定 0）'), async () => {
     const r = await p.evaluate(async () => {
-      const C = await import('./js/laser-core.js?v=1'); const g = LL.game, G = g.G
+      const C = await import('./js/laser-core.js?v=2'); const g = LL.game, G = g.G
       let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
       const poses = [[], [['hips', [0, -0.3, 0]]], [['head', [-0.3, -0.1, 0]]], [['handR', [0.3, 0.6, -0.2]], ['footL', [0, 0.25, -0.1]]]]
       let mism = 0, n = 0, hits = 0, border = 0; const bad = []
@@ -361,7 +369,7 @@ async function suite2(name, browser) {
   })
   await t(P('P4 全パターン×左右: 立ったままなら必ず当たり、代表姿勢（tools/patterns.mjs）で抜ける'), async () => {
     const r = await p.evaluate(async () => {
-      const C = await import('./js/laser-core.js?v=1'); const g = LL.game, G = g.G; const out = []
+      const C = await import('./js/laser-core.js?v=2'); const g = LL.game, G = g.G; const out = []
       for (const pat of C.PATTERNS) for (const m of pat.mirror ? [false, true] : [false]) {
         g.startPractice(); LL.step(10); G.holdBody = true; const h0 = G.stats.hits
         g.spawnPattern(pat, m, true); for (let i = 0; i < 900 && G.stats.hits === h0 && G.lasers.some(L => L.phase !== 'stop' && L.z > -1); i++) LL.sim(1)
@@ -369,11 +377,27 @@ async function suite2(name, browser) {
       }
       G.lasers = []; G.groups = []; return out
     })
-    expect(r.length === 0, r); return 'すり抜け 0'
+    // 床から開く V 字（floor-*）だけは、足を閉じて立っていれば抜けるように作った（寝転んでいると当たる）
+    expect(r.join() === 'floor-v,floor-half,floor-half~', r); return '立ったままで抜けるのは床の V 字だけ'
+  })
+  await t(P('P4 寝転んだまま（前・後・横に転んで横たわる）では床の V 字を含むパターンに必ず当たる'), async () => {
+    const r = await p.evaluate(async () => {
+      const C = await import('./js/laser-core.js?v=2'); const g = LL.game, G = g.G, b = LL.body; const out = []
+      for (const [dx, dz] of [[0, -1], [0, 1], [1, 0], [-1, 0]]) {
+        g.startPractice(); LL.step(10); b.startFall(dx, dz); for (let i = 0; i < 400 && b.state !== 'down'; i++) LL.sim(1); LL.sim(60)
+        for (const pat of C.PATTERNS.filter(q => q.lasers.some(L => L.k === 'd' && L.y < 0))) for (const m of pat.mirror ? [false, true] : [false]) {
+          G.holdBody = true; const h0 = G.stats.hits
+          g.spawnPattern(pat, m, true); for (let i = 0; i < 900 && G.stats.hits === h0 && G.lasers.some(L => L.phase !== 'stop' && L.z > -1); i++) LL.sim(1)
+          if (G.stats.hits === h0) out.push(dx + ',' + dz + ':' + pat.id + (m ? '~' : '')); G.holdBody = false; G.lasers = []; G.groups = []; G.practiceHitT = 0
+        }
+      }
+      return out
+    })
+    expect(r.length === 0, r); return '寝たまま抜けた 0'
   })
   await t(P('P4 低い fps（20fps）でも同じ所で当たる（固定 60Hz＋掃引）'), async () => {
     const r = await p.evaluate(async () => {
-      const C = await import('./js/laser-core.js?v=1'); const g = LL.game, G = g.G, res = []
+      const C = await import('./js/laser-core.js?v=2'); const g = LL.game, G = g.G, res = []
       for (const dt of [1 / 60, 1 / 30, 1 / 20]) { g.startPractice(); LL.step(10); G.holdBody = true; const h0 = G.stats.hits; g.spawnPattern({ id: 'fast', lv: 1, warn: 0.2, app: 0.6, gap: 0, lasers: [{ k: 'h', y: 1.0 }] }, false, true); LL.advance(1.2, dt); res.push(G.stats.hits > h0 ? G.hit.part + '@' + G.hit.pt[2].toFixed(2) : 'miss'); G.holdBody = false }
       G.lasers = []; G.groups = []; return res
     })
