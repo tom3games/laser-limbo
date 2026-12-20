@@ -1,0 +1,54 @@
+rest {"spine":-0.24,"neck":-0.01,"kR":7.96,"kL":7.96,"shR":3.47,"shL":3.47,"pel":[0,0.99,0],"com":[0,1.03,-0.01],"in":true,"head":[0,1.64,0],"viol":0,"worst":"","len":0,"minY":0} ankles [[0.12,0.08,0],[-0.12,0.08,0]]
+headback {"spine":36.42,"neck":5.68,"kR":11.48,"kL":11.48,"shR":20.87,"shL":20.87,"pel":[0,0.99,-0.06],"com":[0,1.02,-0.01],"in":true,"head":[0,1.52,0.27],"viol":0,"worst":"","len":0,"minY":0} err 0.02 ms/step 0.18
+slip [0,0] planted [ true, true ]
+after release 2s {"spine":33.71,"neck":5.68,"kR":11.37,"kL":11.37,"shR":15.06,"shL":15.06,"pel":[0,0.99,-0.06],"com":[0,1.02,-0.01],"in":true,"head":[0,1.54,0.25],"viol":0,"worst":"clavR","len":0,"minY":0}
+retained 0.9
+after reset {"spine":-0.24,"neck":-0.01,"kR":7.96,"kL":7.96,"shR":3.48,"shL":3.48,"pel":[0,0.99,0],"com":[0,1.03,-0.01],"in":true,"head":[0,1.64,0],"viol":0,"worst":"clavR","len":0,"minY":0}
+rest {"spine":-0.24,"neck":-0.01,"kR":7.96,"kL":7.96,"shR":3.47,"shL":3.47,"pel":[0,0.99,0],"com":[0,1.03,-0.01],"in":true,"head":[0,1.64,0],"viol":0,"worst":"","len":0,"minY":0} ankles [[0.12,0.08,0],[-0.12,0.08,0]]
+headfwd {"spine":-53.79,"neck":-10.3,"kR":20.29,"kL":20.29,"shR":12.34,"shL":12.34,"pel":[0,0.98,0.09],"com":[0,0.99,-0.01],"in":true,"head":[0,1.42,-0.32],"viol":0,"worst":"ankleR","len":0,"minY":0} err 0.03 ms/step 0.17
+slip [0,0] planted [ true, true ]
+after release 2s {"spine":-46.34,"neck":-7.62,"kR":10.34,"kL":10.34,"shR":-4.82,"shL":-4.82,"pel":[0,0.99,0.08],"com":[0,1.01,-0.01],"in":true,"head":[0,1.46,-0.31],"viol":0,"worst":"ankleL","len":0,"minY":0}
+retained 0.93
+after reset {"spine":-0.24,"neck":-0.01,"kR":7.96,"kL":7.96,"shR":3.48,"shL":3.48,"pel":[0,0.99,0],"com":[0,1.03,-0.01],"in":true,"head":[0,1.64,0],"viol":0,"worst":"","len":0,"minY":0}
+rest {"spine":-0.24,"neck":-0.01,"kR":7.96,"kL":7.96,"shR":3.47,"shL":3.47,"pel":[0,0.99,0],"com":[0,1.03,-0.01],"in":true,"head":[0,1.64,0],"viol":0,"worst":"","len":0,"minY":0} ankles [[0.12,0.08,0],[-0.12,0.08,0]]
+headside {"spine":0.55,"neck":0.18,"kR":12.87,"kL":3.62,"shR":0.96,"shL":0.71,"pel":[-0.05,0.99,0],"com":[0,1.03,-0.01],"in":true,"head":[0.23,1.56,0],"viol":0,"worst":"spineM","len":0,"minY":0} err 0.08 ms/step 0.18
+slip [0,0] planted [ true, true ]
+after release 2s {"spine":-0.44,"neck":0.02,"kR":14.08,"kL":6.12,"shR":3.17,"shL":3.02,"pel":[-0.04,0.99,0],"com":[0,1.03,-0.01],"in":true,"head":[0.2,1.58,0],"viol":0,"worst":"ankleL","len":0,"minY":0}
+retained 0.89
+after reset {"spine":-0.24,"neck":-0.01,"kR":7.96,"kL":7.96,"shR":3.48,"shL":3.48,"pel":[0,0.99,0],"com":[0,1.03,-0.01],"in":true,"head":[0,1.64,0],"viol":0,"worst":"ankleR","len":0,"minY":0}
+rest {"spine":-0.24,"neck":-0.01,"kR":7.96,"kL":7.96,"shR":3.47,"shL":3.47,"pel":[0,0.99,0],"com":[0,1.03,-0.01],"in":true,"head":[0,1.64,0],"viol":0,"worst":"","len":0,"minY":0} ankles [[0.12,0.08,0],[-0.12,0.08,0]]
+hipsdown {"spine":-11.54,"neck":-0.56,"kR":100.26,"kL":100.26,"shR":22.6,"shL":22.6,"pel":[0,0.74,-0.05],"com":[0,0.82,-0.1],"in":true,"head":[0,1.39,-0.05],"viol":0,"worst":"ankleR","len":0,"minY":0} err 0.07 ms/step 0.19
+slip [0.07,0.07] planted [ true, true ]
+after release 2s {"spine":-4.76,"neck":-0.24,"kR":56.65,"kL":56.65,"shR":11.63,"shL":11.63,"pel":[0,0.89,0.02],"com":[0,0.95,-0.01],"in":true,"head":[0,1.54,0.04],"viol":0,"worst":"ankleR","len":0,"minY":0}
+retained 0.43
+after reset {"spine":-0.24,"neck":-0.01,"kR":7.96,"kL":7.96,"shR":3.48,"shL":3.48,"pel":[0,0.99,0],"com":[0,1.03,-0.01],"in":true,"head":[0,1.64,0],"viol":0,"worst":"clavR","len":0,"minY":0}
+rest {"spine":-0.24,"neck":-0.01,"kR":7.96,"kL":7.96,"shR":3.47,"shL":3.47,"pel":[0,0.99,0],"com":[0,1.03,-0.01],"in":true,"head":[0,1.64,0],"viol":0,"worst":"","len":0,"minY":0} ankles [[0.12,0.08,0],[-0.12,0.08,0]]
+hipsback {"spine":-13.72,"neck":-0.67,"kR":57.38,"kL":57.38,"shR":27.7,"shL":27.7,"pel":[0,0.89,0.06],"com":[0,0.94,-0.01],"in":true,"head":[0,1.53,-0.04],"viol":0,"worst":"clavR","len":0,"minY":0} err 0.15 ms/step 0.17
+slip [0,0] planted [ true, true ]
+after release 2s {"spine":-2.35,"neck":-0.12,"kR":20.34,"kL":20.34,"shR":7.45,"shL":7.45,"pel":[0,0.98,0.01],"com":[0,1.02,-0.01],"in":true,"head":[0,1.63,0],"viol":0,"worst":"clavL","len":0,"minY":0}
+retained 0.1
+after reset {"spine":-0.24,"neck":-0.01,"kR":7.96,"kL":7.96,"shR":3.48,"shL":3.48,"pel":[0,0.99,0],"com":[0,1.03,-0.01],"in":true,"head":[0,1.64,0],"viol":0,"worst":"","len":0,"minY":0}
+rest {"spine":-0.24,"neck":-0.01,"kR":7.96,"kL":7.96,"shR":3.47,"shL":3.47,"pel":[0,0.99,0],"com":[0,1.03,-0.01],"in":true,"head":[0,1.64,0],"viol":0,"worst":"","len":0,"minY":0} ankles [[0.12,0.08,0],[-0.12,0.08,0]]
+handR {"spine":-5.85,"neck":0.33,"kR":9.09,"kL":3.62,"shR":121.52,"shL":-8.9,"pel":[-0.03,0.99,0.02],"com":[0,1.05,-0.01],"in":true,"head":[0.05,1.63,-0.06],"viol":0,"worst":"clavR","len":0,"minY":0} err 0.02 ms/step 0.18
+slip [0,0] planted [ true, true ]
+after release 2s {"spine":-2.41,"neck":0.21,"kR":7.95,"kL":5.84,"shR":84.1,"shL":-4.92,"pel":[-0.02,1,0.01],"com":[0,1.05,-0.01],"in":true,"head":[0.01,1.64,-0.02],"viol":0,"worst":"ankleR","len":0,"minY":0}
+retained 0.33
+after reset {"spine":-0.24,"neck":-0.01,"kR":7.96,"kL":7.96,"shR":3.48,"shL":3.48,"pel":[0,0.99,0],"com":[0,1.03,-0.01],"in":true,"head":[0,1.64,0],"viol":0,"worst":"","len":0,"minY":0}
+rest {"spine":-0.24,"neck":-0.01,"kR":7.96,"kL":7.96,"shR":3.47,"shL":3.47,"pel":[0,0.99,0],"com":[0,1.03,-0.01],"in":true,"head":[0,1.64,0],"viol":0,"worst":"","len":0,"minY":0} ankles [[0.12,0.08,0],[-0.12,0.08,0]]
+footR {"spine":0,"neck":0,"kR":89.05,"kL":6.13,"shR":2.95,"shL":2.99,"pel":[-0.13,1,-0.03],"com":[-0.12,1.06,-0.04],"in":true,"head":[-0.2,1.64,0.07],"viol":0,"worst":"ankleR","len":0,"minY":0} err 0.01 ms/step 0.15
+slip [0.41,0] planted [ false, true ]
+after release 2s {"spine":-0.15,"neck":-0.01,"kR":83.4,"kL":6.17,"shR":3.23,"shL":3.26,"pel":[-0.13,1,-0.03],"com":[-0.12,1.06,-0.04],"in":true,"head":[-0.2,1.64,0.06],"viol":0,"worst":"ankleL","len":0,"minY":0}
+retained 1
+after reset {"spine":-0.23,"neck":-0.01,"kR":8.07,"kL":7.95,"shR":3.47,"shL":3.47,"pel":[0,0.99,0],"com":[0,1.03,-0.01],"in":true,"head":[0,1.64,0],"viol":0,"worst":"ankleL","len":0,"minY":0}
+rest {"spine":-0.24,"neck":-0.01,"kR":7.96,"kL":7.96,"shR":3.47,"shL":3.47,"pel":[0,0.99,0],"com":[0,1.03,-0.01],"in":true,"head":[0,1.64,0],"viol":0,"worst":"","len":0,"minY":0} ankles [[0.12,0.08,0],[-0.12,0.08,0]]
+kneeR {"spine":-18.93,"neck":-0.92,"kR":37.32,"kL":3.62,"shR":37.42,"shL":37.76,"pel":[-0.15,1,0.06],"com":[-0.12,1.07,-0.04],"in":true,"head":[-0.18,1.62,-0.14],"viol":0,"worst":"ankleR","len":0,"minY":0} err 0.05 ms/step 0.16
+slip [0.56,0] planted [ false, true ]
+after release 2s {"spine":-7.21,"neck":-0.35,"kR":44.56,"kL":4.7,"shR":15.75,"shL":15.9,"pel":[-0.14,1.01,0.01],"com":[-0.12,1.07,-0.04],"in":true,"head":[-0.22,1.65,-0.03],"viol":0,"worst":"ankleR","len":0,"minY":0}
+retained 0.98
+after reset {"spine":-0.23,"neck":-0.01,"kR":8.07,"kL":7.95,"shR":3.47,"shL":3.47,"pel":[0,0.99,0],"com":[0,1.03,-0.01],"in":true,"head":[0,1.64,0],"viol":0,"worst":"clavR","len":0,"minY":0}
+rest {"spine":-0.24,"neck":-0.01,"kR":7.96,"kL":7.96,"shR":3.47,"shL":3.47,"pel":[0,0.99,0],"com":[0,1.03,-0.01],"in":true,"head":[0,1.64,0],"viol":0,"worst":"","len":0,"minY":0} ankles [[0.12,0.08,0],[-0.12,0.08,0]]
+handsUp {"spine":14.76,"neck":-0.25,"kR":9.14,"kL":9.37,"shR":109.48,"shL":11.37,"pel":[0,0.99,-0.02],"com":[0,1.05,-0.01],"in":true,"head":[-0.01,1.63,0.11],"viol":0,"worst":"","len":0,"minY":0} err 0 ms/step 0.18
+slip [0,0] planted [ true, true ]
+after release 2s {"spine":14.46,"neck":-0.24,"kR":8.96,"kL":9.36,"shR":110.48,"shL":11.17,"pel":[0,0.99,-0.02],"com":[0,1.05,-0.01],"in":true,"head":[-0.02,1.63,0.11],"viol":0,"worst":"ankleL","len":0,"minY":0}
+retained 0.98
+after reset {"spine":-0.24,"neck":-0.01,"kR":7.96,"kL":7.96,"shR":3.48,"shL":3.48,"pel":[0,0.99,0],"com":[0,1.03,-0.01],"in":true,"head":[0,1.64,0],"viol":0,"worst":"","len":0,"minY":0}

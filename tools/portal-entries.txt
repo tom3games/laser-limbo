@@ -1,0 +1,87 @@
+横丁（~/Desktop/claudecode/portal・portal-content）に足す行。laser-limbo の公開前にメインが貼る（2026-12-20 用意）
+検索候補は 2026-12-20 に Google の検索候補で確かめた: 「レーザー 避ける ゲーム」「レーザー 回避 ゲーム」が出る。英語は "laser dodge game"・"ragdoll laser dodge game"
+
+==== 1. portal/src/games.mjs（doodle-sumo の行の近く。fresh は今いちばん小さい値よりさらに小さく）
+  { slug: 'laser-limbo', dir: 'laser-limbo', name: 'LASER LIMBO', noren: 'レーザー', series: ['sugu'], fresh: 0.00000000000000000001,
+    line: '迫るレーザーを、体をつかんでよける。頭・腕・足を指で動かして、のけぞる・しゃがむ・すき間に通す' },
+
+==== 2. portal/src/alts.mjs
+ALTS:  'laser-limbo': '通路で体を後ろに反らした人のすぐ上を、赤いレーザーが横切っている場面｜LASER LIMBOのプレイ画面',
+KWS:   'laser-limbo': 'レーザー 避ける ゲーム',
+
+==== 3. portal/src/en.mjs
+GAMES_EN:  'laser-limbo': { name: 'LASER LIMBO', line: 'Grab the body and bend it out of the way of oncoming lasers. Drag the head, arms and legs to lean back, crouch or slip through the gap', alt: 'A person leaning far back in a corridor while a red laser passes just above them' },
+NOREN_EN:  'laser-limbo': 'laser',
+
+==== 4. portal/src/en-pages-c.mjs
+  'laser-limbo': {
+    kw: 'laser dodge game',
+    title: 'LASER LIMBO: A Free Ragdoll Laser Dodge Game | tom3games',
+    h1: 'LASER LIMBO: a free laser dodge game',
+    desc: 'A free laser dodge game for your phone and PC. Lasers come down a narrow corridor one after another. Grab the head, chest, hips, hands, knees or feet and drag them to bend the whole body out of the way. Lean back, crouch, tilt or slip a hand through the gap. Touch the beam with any part and it is game over.',
+    lead: 'You do not press a jump button. You move the body itself, and the rest of the body follows with balance and weight.',
+    note: { q: 'What is a limbo?', a: 'Limbo is a party game where you lean back and walk under a low bar without touching it. Here the bar is a laser.' },
+    play: [
+      'Press Start. A short guide shows how to move the body, then the doors close and the countdown starts.',
+      'Drag the round handles on the head, chest, hips, hands, knees and feet. Hold the finger still to keep the pose.',
+      'A red line on the walls warns where the next laser will be. Then the beam forms and comes toward you.',
+      'Let it pass without touching any part of the body. There are 24 patterns and 36 beams in all, getting faster and narrower.',
+    ],
+    tips: [
+      'Lean too far and you lose balance. A little sway is fine, but if the weight leaves the feet you fall.',
+      'Pulling one part moves the rest. Drag the head back and the chest and hips follow.',
+      'After a hit, the result shows which part touched and how many centimeters you were short.',
+    ],
+    neta: [
+      'Practice mode on the title screen lets you move the body freely and fire a test laser with no game over.',
+    ],
+  },
+
+==== 5. ko / ru / zh-tw
+ko-games.mjs:     'laser-limbo': ['다가오는 레이저를 몸을 잡아서 피해요. 머리·팔·다리를 손가락으로 움직여 젖히고, 앉고, 틈새로 빠져나가요.', '복도에서 몸을 뒤로 크게 젖힌 사람 바로 위를 빨간 레이저가 지나가는 장면'],
+ko NOREN:         'laser-limbo': '레이저',
+ru-games.mjs:     'laser-limbo': ['Увернись от лазера телом', 'Хватай тело и уводи его от надвигающихся лазеров. Тяни голову, руки и ноги: прогнись назад, присядь, просунь руку в щель.', 'Человек в коридоре сильно прогнулся назад, а красный лазер проходит прямо над ним'],
+ru NOREN:         'laser-limbo': 'лазер',
+zh-tw-games.mjs:  'laser-limbo': ['抓住身體，閃過迎面而來的雷射。用手指拉頭、手、腳，向後仰、蹲下、從縫隙穿過。', '走廊裡身體大幅向後仰的人，紅色雷射從他正上方掠過的畫面'],
+zh-tw NOREN:      'laser-limbo': '雷射',
+
+==== 6. portal/tools/verify.mjs の READY
+  'laser-limbo': '__llReady',
+
+==== 7. portal/src/start-ad-pick.mjs の START_AD_MANUAL（遊び方の下に広告。タイトルには置かない）
+  'laser-limbo': { root: '#vHow', start: '#bHowNext', host: '#vHow .wrap' },
+結果の広告は #vResult の .rbtns（data-ad-anchor）の後ろ。support.js は #bRetry を見る
+
+==== 8. portal-content/_keywords.tsv
+laser-limbo	レーザー 避ける ゲーム		Google 検索候補 2026-12-20（「レーザー 回避 ゲーム」も出る）
+
+==== 9. portal-content/ja/laser-limbo.md（新しいファイル。中身は下の --- から最後まで）
+---
+slug: laser-limbo
+name: LASER LIMBO
+title: LASER LIMBO｜体をつかんでレーザーをよけるゲーム
+description: 迫るレーザーを、体を直接つかんでよける無料のブラウザゲームです。頭・胸・腰・手・ひざ・足の丸をドラッグすると、全身がつながって動きます。のけぞる、しゃがむ、体をひねる、手をすき間に通す。体のどこか1か所でもレーザーに触れたらゲームオーバーです。
+h1: LASER LIMBO｜体をつかんでレーザーをよけるゲーム
+keyword: レーザー 避ける ゲーム
+volume: -
+keyword_source: Google 検索候補（2026-12-20）
+series: すぐ終わる屋台
+play_time: 約2分半（24パターン・36本）
+alt: 通路で体を後ろに反らした人のすぐ上を、赤いレーザーが横切っている場面｜LASER LIMBOのプレイ画面
+noindex: false
+---
+ジャンプのボタンはありません。体そのものを指で動かすと、残りの体が重さとバランスでついてきます。
+
+## 遊び方
+1. 「はじめる」を押すと、体の動かし方が3ページで出ます。読み終えると扉が閉まり、3・2・1で始まります。
+2. 頭・胸・腰・手・ひざ・足の丸をドラッグして体を動かします。指を止めると、その形のまま保てます。
+3. 壁に赤い線が出たら、次のレーザーが来る位置の予告です。少しして光が通路を走ってきます。
+4. 体のどこにも触れずに通せば回避です。全部で24パターン・36本。だんだん速く、すき間は狭くなります。
+
+## うまくいくコツ
+- 反りすぎると重心が足から外れて転びます。少しのぐらつきは大丈夫です。
+- 1か所を引くと、ほかの部位もついてきます。頭を後ろへ引けば、胸と腰もついてきます。
+- 当たった時は、結果画面にどの部位が触れたかと、あと何cmで避けられたかが出ます。
+
+## 小ネタ
+- タイトルの「練習モード」では、ゲームオーバーなしで体を自由に動かし、試しのレーザーを撃てます。

@@ -1,0 +1,16 @@
+- snd/form.mp3: 63 Digital sound effects (lasers, phasers, space etc.) / Kenney / CC0
+- snd/pass.mp3: 63 Digital sound effects (lasers, phasers, space etc.) / Kenney / CC0
+- snd/zap.mp3: 63 Digital sound effects (lasers, phasers, space etc.) / Kenney / CC0
+- snd/warn.mp3: 63 Digital sound effects (lasers, phasers, space etc.) / Kenney / CC0
+- snd/boot.mp3: 63 Digital sound effects (lasers, phasers, space etc.) / Kenney / CC0
+- snd/count.mp3: 63 Digital sound effects (lasers, phasers, space etc.) / Kenney / CC0
+- snd/dodge.mp3: 63 Digital sound effects (lasers, phasers, space etc.) / Kenney / CC0
+- snd/near.mp3: Swishes Sound Pack / artisticdude / CC0
+- snd/door.mp3: 100 CC0 SFX / rubberduck / CC0
+- snd/thud.mp3: 75 CC0 breaking / falling / hit sfx / rubberduck / CC0
+- snd/clear.mp3: 85 Short music jingles / Kenney / CC0
+- snd/over.mp3: 85 Short music jingles / Kenney / CC0
+- snd/hum.mp3: 100 CC0 SFX #2 / rubberduck / CC0
+- snd/siren.mp3: Sirens and Alarm Noise / aquinn / CC0
+- snd/cloth.mp3: 50 RPG sound effects / Kenney / CC0
+- snd/grunt_01.mp3〜grunt_03.mp3: Little Grunts / crueltyinc / CC0

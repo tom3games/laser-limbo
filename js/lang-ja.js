@@ -1,0 +1,28 @@
+// 日本語の文言（ゲームの処理に直接書かない: 指示書51章）
+export default {
+  title: 'LASER LIMBO｜レーザー回避シミュレーター',
+  kicker: 'レーザー回避シミュレーター',
+  lead: ['体をつかんで、', '迫るレーザーをよけろ'],
+  start: 'はじめる', practice: '練習モード', testLaser: 'レーザー',
+  hint: '身体をドラッグして動かそう',
+  hintSub: '頭・胸・腰・手・膝・足をつかめる',
+  reset: '姿勢リセット', depth: '奥行き', depthOn: '奥行きで動かす', cam: '視点',
+  camNames: { play: 'ゲーム', front: '正面', frontOblique: '斜め前', backOblique: '斜め後ろ', side: '真横', high: '正面寄りの斜め上' },
+  parts: { head: '頭', chest: '胸', hips: '腰', handR: '右手', handL: '左手', kneeR: '右膝', kneeL: '左膝', footR: '右足', footL: '左足' },
+  hitParts: { head: '頭', chest: '胸', hips: '腰', shoulderR: '右肩', shoulderL: '左肩', armR: '右腕', armL: '左腕', handR: '右手', handL: '左手', legR: '右足', legL: '左足', footR: '右の靴', footL: '左の靴' },
+  limit: 'これ以上は曲がらない', balance: 'バランスが崩れそう', stagger: 'おっとっと', fell: '転んだ！', rise: '起き上がる',
+  paused: '一時停止', resume: '再開', toTitle: 'タイトルへ', retry: 'もう一回',
+  dodged: '回避数', time: '生存時間', near: 'ギリギリ', best: 'ベスト', over: 'GAME OVER', clear: 'CLEAR', newBest: 'ベスト更新',
+  go: '避けろ！', lang: '日本語',
+  bestLine: (d, t) => `ベスト ${d}本・${t}`,
+  hitLine: (hit, near, unstable) => near ? [`${near}は避けたのに、`, `${hit}が当たりました。`] : unstable ? ['バランスを崩した結果、', `${hit}が当たりました。`] : [`${hit}が当たりました。`],
+  needLine: cm => `あと${cm}cmで回避できました。`,
+  clearLine: n => [`${n}本すべて回避。`, '出口が開いた。'],
+  share: (clear, n, line) => clear ? `LASER LIMBOで${n}本のレーザーを全部よけた。` : `LASER LIMBOで${n}本よけた。${line}`,
+  how: [
+    { h: '操作', items: [['drag', '体をドラッグして動かす', '頭・胸・腰・手・膝・足をつかめる'], ['chain', '体はつながって動く', '頭を引くと背中が反り、腕が前に出る']] },
+    { h: 'レーザー', items: [['gate', '奥の門が光ったら来る', '壁の赤い線が通る高さと位置'], ['hit', '体のどこかが触れたら終わり', '腕・手・足・靴も当たる']] },
+    { h: '困った時', items: [['hold', '指を離しても姿勢は残る', '1か所ずつ動かして形を作れる'], ['rise', '転んでも続く', '「起き上がる」で立てる。PC は Shift で奥行き']] },
+  ],
+  next: '次へ', play: 'スタート', close: '閉じる',
+}

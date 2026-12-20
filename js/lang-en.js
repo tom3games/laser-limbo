@@ -1,0 +1,28 @@
+// English text (kept out of game logic: brief ch.51)
+export default {
+  title: 'LASER LIMBO | Grab your body, dodge the lasers',
+  kicker: 'LASER DODGE SIMULATOR',
+  lead: ['Grab your body.', 'Dodge the incoming lasers.'],
+  start: 'Start Game', practice: 'Practice Mode', testLaser: 'Laser',
+  hint: 'Drag your body to move',
+  hintSub: 'Grab head, chest, hips, hands, knees or feet',
+  reset: 'Reset Pose', depth: 'Depth', depthOn: 'Move in depth', cam: 'View',
+  camNames: { play: 'Game', front: 'Front', frontOblique: 'Front 3/4', backOblique: 'Back 3/4', side: 'Side', high: 'High front' },
+  parts: { head: 'Head', chest: 'Chest', hips: 'Hips', handR: 'Right Hand', handL: 'Left Hand', kneeR: 'Right Knee', kneeL: 'Left Knee', footR: 'Right Foot', footL: 'Left Foot' },
+  hitParts: { head: 'head', chest: 'chest', hips: 'hips', shoulderR: 'right shoulder', shoulderL: 'left shoulder', armR: 'right arm', armL: 'left arm', handR: 'right hand', handL: 'left hand', legR: 'right leg', legL: 'left leg', footR: 'right shoe', footL: 'left shoe' },
+  limit: 'Joint limit', balance: 'Losing balance', stagger: 'Whoa!', fell: 'You fell!', rise: 'Get Up',
+  paused: 'PAUSED', resume: 'Resume', toTitle: 'Title', retry: 'Try Again',
+  dodged: 'Dodged', time: 'Time', near: 'Near Miss', best: 'Best', over: 'GAME OVER', clear: 'CLEAR', newBest: 'NEW BEST',
+  go: 'DODGE!', lang: 'English',
+  bestLine: (d, t) => `Best ${d} lasers · ${t}`,
+  hitLine: (hit, near, unstable) => near ? [`Your ${near} made it,`, ` but your ${hit} got hit.`] : unstable ? ['You lost your balance', ` and your ${hit} got hit.`] : [`Your ${hit} got hit.`],
+  needLine: cm => `${cm} cm more and you'd have made it.`,
+  clearLine: n => [`All ${n} lasers dodged.`, ' The exit is open.'],
+  share: (clear, n, line) => clear ? `I dodged all ${n} lasers in LASER LIMBO.` : `I dodged ${n} lasers in LASER LIMBO. ${line}`,
+  how: [
+    { h: 'CONTROLS', items: [['drag', 'Drag your body to move', 'Grab head, chest, hips, hands, knees or feet'], ['chain', 'Your body moves as one', 'Pull the head back: the back arches, the arms swing forward']] },
+    { h: 'LASERS', items: [['gate', 'When the far gate glows, a laser is coming', 'The red line on the wall shows where it passes'], ['hit', 'Any touch ends the run', 'Arms, hands, legs and shoes count']] },
+    { h: 'TIPS', items: [['hold', 'Let go and the pose stays', 'Build a pose one part at a time'], ['rise', 'Falling is not the end', 'Tap Get Up to stand. On PC, hold Shift for depth']] },
+  ],
+  next: 'Next', play: 'Start', close: 'Close',
+}

@@ -1,0 +1,94 @@
+pd {
+ "hand": {
+  "lagAtStopCm": 6.818,
+  "overshootCm": 0,
+  "settleS": 0.117
+ },
+ "releaseHand": {
+  "pastReleaseCm": 6.47,
+  "backToCm": -2.476,
+  "peakAtS": 0.067
+ },
+ "freeArm": {
+  "maxLagVsIkCm": 27.809,
+  "finalDiffCm": 0
+ },
+ "conflict": {
+  "maxMovePerFrameMm": 0,
+  "state": "stand",
+  "staggers": 0
+ },
+ "stagger": {
+  "staggers": 1,
+  "firstStepS": 0.15,
+  "state": "stand",
+  "footMovedCm": [
+   4.955,
+   0
+  ],
+  "err": 0.287
+ },
+ "fall": {
+  "fallAtS": 0.283,
+  "downAtS": 1.033,
+  "state": "down",
+  "chestY": 0.105,
+  "pelvisY": 0.106,
+  "headY": 0.116,
+  "minY": 0.002,
+  "viol": 0,
+  "len": "4.4e-16",
+  "chestRiseAfterDownMm": 16.381,
+  "planted": [
+   false,
+   false
+  ],
+  "kneeR": 3.672,
+  "staggers": 0,
+  "hands": [
+   0.046,
+   0.046
+  ]
+ },
+ "dragDown": {
+  "movedCm": 38.209,
+  "errCm": 15.634,
+  "state": "down"
+ },
+ "rise": {
+  "standAtS": 1.9,
+  "maxPelvisMovePerFrameCm": 3.224,
+  "pelvisY": 0.994,
+  "head": [
+   -0.021,
+   1.644,
+   0.047
+  ],
+  "planted": [
+   true,
+   true
+  ],
+  "inside": true,
+  "viol": 0,
+  "state": "stand"
+ },
+ "oneLegFall": {
+  "state": "fall",
+  "staggers": 0,
+  "minY": 0
+ },
+ "fps": {
+  "headDiffMm": 0
+ },
+ "nan": {
+  "nanCount": 1,
+  "finite": true,
+  "state": "stand",
+  "head": [
+   0,
+   1.644,
+   -0.005
+  ]
+ },
+ "msPerStep": 0.155
+}
