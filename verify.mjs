@@ -232,7 +232,7 @@ async function suite(name, browser) {
     expect(r.state === 'down' && r.minY > -0.11 && r.nan === 0 && r.can, r); return { state: r.state, minYcm: r2(r.minY * 100) }
   })
   await t(P('掃引: 頭・胸を8方向へ 1.2m 引いて転ぶ→横たわる→起き上がる（床に入らない・立ったまま骨盤が跳ばない・横たわって跳ねない・軸足が滑らない）'), async () => {
-    const r = await p.evaluate(async () => { const { Body, N, NODES } = await import('./js/body.js?v=4'); const { sweep } = await import('./tools/sweep-core.mjs?v=1'); const { out, ...s } = sweep({ Body, N, NODES, V: LL.THREE.Vector3 }); H.rest(); return s })
+    const r = await p.evaluate(async () => { const { Body, N, NODES } = await import('./js/body.js?v=5'); const { sweep } = await import('./tools/sweep-core.mjs?v=1'); const { out, ...s } = sweep({ Body, N, NODES, V: LL.THREE.Vector3 }); H.rest(); return s })
     expect(r.worstMinYmm >= -5 && r.standCm < 3 && r.fallCm < 12 && r.bounceMm < 5 && r.settleMm < 25 && r.slipMm < 2 && r.nan === 0 && r.notStood === 0, r); return r
   })
   await t(P('フレームレートで変わらない: 同じ操作を描画 30fps と 60fps で進めても体は同じ（固定 1/60 秒）'), async () => {

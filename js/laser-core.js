@@ -1,6 +1,6 @@
 // レーザーの定義・パターン・人体との当たり判定（描画なし。node でもブラウザでも同じ物を使う）
 // 座標は body.js と同じ: X=左右（キャラの右が +X）, Y=上, Z=通路の奥行き（+Z が奥。レーザーは奥から -Z へ進む）
-import { N } from './body.js?v=4'
+import { N } from './body.js?v=5'
 
 export const CW = 1.05, CH = 2.5 // 通路の半幅・高さ（main.js の通路と同じ値）
 export const ZS = 10             // レーザーが生まれる門の位置（体から 10m 奥）

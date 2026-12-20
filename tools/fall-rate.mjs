@@ -1,10 +1,10 @@
 // node tools/fall-rate.mjs : 指で引いた時にどれだけ転ぶか（2026-12-20 本人「すぐこける」）
 // 画面の面（カメラはほぼ正面）で 8 方向 × 距離 0.15〜0.8m、指は 1.2m/s で動かし 1.5 秒持って離し 1.5 秒待つ。転んだら「転」
-import { Body, BAL } from '../js/body.js?v=4'
+const M = await import(process.env.BODY || '../js/body.js?v=4'); const { Body, BAL } = M
 import * as THREE from 'three'
 const V = THREE.Vector3, dt = 1 / 60
 export const WHY = {}
-import { N } from '../js/body.js?v=4'
+const { N } = M
 // 上半身の傾き（骨盤→胸 が真上から何度）
 export const TILT = b => { const c = b.wp[N.chest], p = b.wp[N.pelvis]; return Math.atan2(Math.hypot(c.x - p.x, c.z - p.z), c.y - p.y) * 180 / Math.PI }
 export const DIST = [0.15, 0.3, 0.45, 0.6, 0.8]

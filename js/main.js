@@ -1,6 +1,6 @@
 // 表示・カメラ・入力。姿勢は body.js の Body だけが決める（ここは読んで描くだけ）。ゲームの進行とレーザーは game.js
 import * as THREE from 'three'
-import { Body, NODES, N, HANDLES, BOUNDS } from './body.js?v=4'
+import { Body, NODES, N, HANDLES, BOUNDS } from './body.js?v=5'
 import JA from './lang-ja.js?v=4'
 import { buildRoom } from './room.js?v=1'
 import EN from './lang-en.js?v=4'

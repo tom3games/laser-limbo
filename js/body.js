@@ -84,7 +84,7 @@ export const W = {
   com: 9.0,      // 重心を支持基底面の中心へ
   comOut: 40.0,  // 重心が支持基底面の外に出た分
   floor: 25.0,   // 床にめり込まない
-  step: 4.0,     // よろけた時の踏み出し（Phase 3）
+  step: 8.0,     // よろけた時の踏み出し（Phase 3）・踏ん張り。4 だと踏み出す足が重心の釣り合いに使われて後ろへ蹴り上がった（2026-12-20）
 }
 // 関節ごとの「筋力」= 立ち姿勢へ戻ろうとする強さ（指示書14章の PD 制御の P に当たる）
 export const STIFF = {
@@ -108,7 +108,14 @@ const FALL_DOWN_Y = 0.45 // 転んでいる胸がこの高さより下がった�
 const ARM_LIFT = 0.02 // 手・肘だけが床に入っている時に体ごと持ち上げる量の上限（m/コマ）
 const DOWN_ROT = 0.04 // 横たわっている間の IK の1反復の回転の上限（rad）
 const SOLVE_T = 1.2 // 立っている間、IK の解き進めで骨盤が動ける速さ（m/s）
-export const LEG = { shift: 0.03 } // 脚が届かない時に骨盤をずらす量の上限（m/コマ。1コマの projectLegs 全部で）。届かない分は reachFail（踏み直す・転ぶ）へ
+// 踏ん張り（2026-12-20 本人「上半身が傾きすぎると、足などを使ってこけないように少し踏ん張る体勢をとる」）:
+// 上半身（骨盤→胸）の傾きが 前後 fb 度・左右 lr 度（だ円で合わせる）を超えたら、傾いた側の足を外へ踏み出して足を開く。
+// 前後の閾値は、ふつうに反る（24度）・前屈する（29度）より上。左右は体の作りで 20度ほどまでしか傾かないので低め
+export const BRACE = { fb: 34, lr: 19, again: 0.75, spreadFB: 0.34, spreadLR: 0.4, lenFB: 0.22, lenLR: 0.16, cool: 0.5 }
+export const SHUFFLE = { max: 0.06, perSec: 0.3 } // 立っていて脚が届かない足を、その場で着け直してよいずれ（m）と1秒あたりの量
+export const ROOT_ROLL = 6, ROOT_ROLL1 = 3, ROOT_ROLL_CHEST = 1 // 骨盤のロールを戻す強さの倍率（両足・片足）
+export const LEG = { shift: 0.03 }
+const STAND_MAX = 0.028 // 立っている間に骨盤が1コマで動ける上限（m） // 脚が届かない時に骨盤をずらす量の上限（m/コマ。1コマの projectLegs 全部で）。届かない分は reachFail（踏み直す・転ぶ）へ
 const REACH_TOL = 0.002 // 接地した足首が床の足から これ以上離れたら「届かない」（m）
 const RISE_SEG =[0.6, 0.45, 0.55] // 座るまで・しゃがむまで・立つまで（秒）
 const RISE_TIME = RISE_SEG.reduce((a, b) => a + b, 0)
@@ -116,7 +123,9 @@ const LIE_BOUNDS = { x: 0.75, z: 1.2 } // 倒れている時の骨盤の範囲�
 const TORSO_FLOOR = { head: 1, chest: 1, spineM: 1, pelvis: 1, shR: 1, shL: 1, kneeR: 1, kneeL: 1, toeR: 1, toeL: 1, heelR: 1, heelL: 1 } // 転倒中に「床に着いた」と見る点（手は支えに行くので含めない）
 const ARM_J = ['clavR', 'shR', 'elbowR', 'clavL', 'shL', 'elbowL']
 const DRAG_FOLLOW = 0.6 // 指で動かしている鎖の速度合わせ（1 なら IK の解に1コマで一致、小さいほど重い）
-export const BAL = { legFail: 0.2, pelvisOut: 0.3, capT: 0.25, capMax: 0.05, stuckTime: 1.2, step: 0.035, fall: 0.09, fallTime: 0.55, fallHard: 0.26 }
+export const BAL = { legFail: 0.2, pelvisOut: 0.3, capT: 0.25, capMax: 0.05, stuckTime: 1.2, step: 0.035, fall: 0.09, fallTime: 0.55, fallHard: 0.26, pushCap: 0.07 }
+// 立っている間の骨盤（目標姿勢）を置ける範囲: 高さの下限・着いた足の真ん中からの水平の距離（両足/片足）・1コマに寄せる量（2026-12-20 本人「すぐこける」）
+export const PELVIS_REACH = { minY: 0.6, r2: 0.24, r1: 0.15, maxMove: 0.015, heel: 40 }
 const BAL_K = { head: 0.35, chest: 0.75, hips: 0.6, handR: 0.12, handL: 0.12, kneeR: 0.2, kneeL: 0.2, footR: 0.1, footL: 0.1 }
 const stiffOf = name => STIFF[name] ?? STIFF[name.replace(/[RL]$/, '')] ?? 0.03
 
@@ -297,11 +306,21 @@ export class Body {
     t.kind = 'drag'; t.w = W.drag; t.goal.copy(goal ?? this.wp[h.node]); this.tasks.set(id, t)
     this.resetSteps = null; this.resetT = 0; this.restBoost = 1
   }
-  drag(id, goal) { const t = this.tasks.get(id); if (t && t.kind === 'drag') { t.goal.copy(goal); t.goal.y = Math.max(t.goal.y, 0.04) } }
+  drag(id, goal) {
+    const t = this.tasks.get(id); if (!t || t.kind !== 'drag') return
+    t.goal.copy(goal); t.goal.y = Math.max(t.goal.y, 0.04)
+    // 腰は脚が届く範囲までしか追わない（深くしゃがみすぎ・足の外へ出しすぎで転ばない。2026-12-20 本人「すぐこける」）
+    if (id === 'hips' && this.state === 'stand' && this.plantedCount() === 2) {
+      const mx = this.footMid(0), mz = this.footMid(2)
+      t.goal.y = Math.max(t.goal.y, PELVIS_REACH.minY)
+      const dx = t.goal.x - mx, dz = t.goal.z - mz, d = Math.hypot(dx, dz)
+      if (d > PELVIS_REACH.r2 - 0.1) { t.goal.x = mx + dx / d * PELVIS_REACH.r2 - 0.1; t.goal.z = mz + dz / d * PELVIS_REACH.r2 - 0.1 }
+    }
+  }
   release(id) {
     const t = this.tasks.get(id); if (!t) return
     if (this.state === 'rise') { this.tasks.delete(id); return } // 起き上がり中に離した部位は保持しない（立った後にしゃがんだままにならない）
-    t.target.copy(this.wp[t.node]); t.goal.copy(t.target); t.kind = 'hold'; t.w = W.hold
+    t.target.copy(this.wp[t.node]); t.goal.copy(t.target); t.kind = 'hold'; t.w = W.hold * (id === 'chest' && this.state === 'stand' ? 1.4 : 1) // 胸は重い所なので離した姿勢を少し強く保つ（踏ん張った後に戻りすぎない。2026-12-20）
     const fi = FOOT_OF[id]; if (fi == null) return
     const f = this.feet[fi], isFoot = id.startsWith('foot')
     if (f.planted && isFoot) { this.tasks.delete(id); return } // 床の上の足は、その場に接地したまま
@@ -346,7 +365,7 @@ export class Body {
       //    目標姿勢は IK だけが持つ状態、実際の姿勢は PD だけが書く状態 = 同じ関節を取り合わない
       const { q, qPrev, qD } = this
       for (let i = 0; i < this.n; i++) { qPrev[i].copy(q[i]); q[i].copy(qD[i]) } this.Tprev.copy(this.T); this.T.copy(this.TD); this.fk()
-      solveAll(); if (this.state !== 'rise') this.projectLegs(); if (this.plantedCount() === 0) this.floorLift()
+      solveAll(); this.keepPelvisReach(); if (this.state !== 'rise') this.projectLegs(); if (this.plantedCount() === 0) this.floorLift()
       this.storeDesired()
       for (let i = 0; i < this.n; i++) { qD[i].copy(q[i]); q[i].copy(qPrev[i]) } this.TD.copy(this.T); this.T.copy(this.Tprev); this.fk()
       // 2) 関節ごとのばね・ダンパ（PD）で目標へ。最大の加速度（筋力）と最大の角速度で制限
@@ -383,12 +402,14 @@ export class Body {
       }
       const P = PD.trans, w0 = P.w0 * limp, maxV = this.state === 'rise' ? 0.9 : P.maxV
       // 骨盤の位置: 立っている時は IK の解（脚と一緒）、倒れた・起き上がり中はばね・ダンパ（体の重さの惰性）
-      if (rootFixed) { this.T.copy(this.TD) } else {
+      // 立っている間の骨盤は1コマ STAND_MAX まで（目標姿勢が大きく跳んでも、体はその分だけ遅れて追う。脚の届かない分は reachFail が足で片づける）
+      if (rootFixed) { this.T.copy(this.TD); if (this.state === 'stand') { const d = this.T.distanceTo(this.Tprev); if (d > STAND_MAX) this.T.lerpVectors(this.Tprev, this.TD, STAND_MAX / d) } } else {
       _v2.subVectors(this.TD, this.T).multiplyScalar(w0 * w0).addScaledVector(this.vT, -2 * P.z * w0)
       const a = _v2.length(); if (a > P.acc) _v2.multiplyScalar(P.acc / a)
       this.vT.addScaledVector(_v2, dt); const sp = this.vT.length(); if (sp > maxV) this.vT.multiplyScalar(maxV / sp)
       this.T.addScaledVector(this.vT, dt) }
       this.fk(); this.clampFreeFeet(); this.floorLift()
+      if (this.state === 'stand') this.legBudget = Math.max(0, Math.min(this.legBudget, STAND_MAX - this.T.distanceTo(this.Tprev))) // この先で骨盤を寄せる分も合わせて1コマ STAND_MAX まで
       // 3) 接地した脚は解析解で厳密に合わせる（足が滑らない）。この後の姿勢が最終
       this.projectLegs(); this.fallTouchdown(); this.clampFreeFeet(); this.updateSupport(); if (this.landTouchingFeet()) this.syncDesired()
       // 足が床に届かない姿勢は保てない: その足を踏み直すか、転ぶ（骨盤の移動は1コマ LEG.shift まで）
@@ -397,7 +418,9 @@ export class Body {
         this.projectLegs()
         if (this.state === 'fall') { let un = false; for (const f of this.feet) if (f.planted && f.legErr > REACH_TOL) { f.planted = false; f.step = null; un = true } if (un) this.projectLegs() } // それでも届かない足は床から外す
         this.clampFreeFeet(); this.floorLift(); this.updateSupport(); this.syncDesired()
+        if (this.state === 'fall') { this.fallTouchdown(); if (this.state === 'down') this.syncDesired() } // 足を着け直した結果つま先が床に入ったら、倒れたことにして床の上へ
       }
+      if (this.state === 'fall' && this.plantedCount() > 0) this.clampArms() // 片足が床に残ったまま倒れる途中も、床へ伸ばした手は床の上で止める（floorLift は足が全部離れてから）
       // 4) 速度は「実際に動いた量 / dt」に置き直す（可動域や接地で止まった分は速度も消える = 跳ね返らない）
       for (let i = 0; i < this.n; i++) {
         if (NODES[i].type === 'fixed') continue
@@ -407,7 +430,7 @@ export class Body {
       this.vT.subVectors(this.T, this.Tprev).multiplyScalar(1 / dt); const sv = this.vT.length(); if (sv > PD.trans.maxV) this.vT.multiplyScalar(PD.trans.maxV / sv)
     }
     _v1.subVectors(this.com, this.comPrev).multiplyScalar(1 / dt); this.comVel.lerp(_v1, 0.2); this.comPrev.copy(this.com)
-    this.tBudget = this.legBudget = null
+    this.tBudget = this.legBudget = null; this.liftPrev = this.liftNow || 0; this.liftNow = 0
     this.guard()
   }
   // 足が着いていない時（倒れた・起き上がり中）は、体のどこも床にめり込まないよう体ごと持ち上げる（跳ねないよう持ち上げた分だけ）
@@ -418,7 +441,7 @@ export class Body {
     // 体（頭・胸・腰・肩・膝・足）が床に入った分は体ごと持ち上げる。手・肘だけが入っている分は1コマ 1cm まで（腕で体を押し上げる。一気に跳ね上げない）
     let mn = 0, mnArm = 0; for (const nm of FLOOR_PTS) { const d = this.wp[N[nm[0]]].y - nm[1]; if (TORSO_FLOOR[nm[0]]) { if (d < mn) mn = d } else if (d < mnArm) mnArm = d }
     mn = Math.min(mn, Math.max(mnArm, -ARM_LIFT))
-    if (mn < 0) { this.T.y -= mn; this.fk() }
+    if (mn < 0) { this.T.y -= mn; this.liftNow = (this.liftNow || 0) - mn; this.fk() }
   }
   // 倒れている・転んでいる・起き上がり中に手や肘が床より下なら、肩（肘）から腕を回して床の上へ（曲げ具合は変えない）
   clampArms() {
@@ -441,9 +464,9 @@ export class Body {
   }
   // 浮いている足（接地していない・指で持っていない）のつま先・かかとが床より下なら、その足を床の上へ持ち上げる（脚だけを解析解で）。
   // 体ごと持ち上げると、倒れている間に脚の形しだいで体が 10cm 跳ねるので、まず脚で受ける
-  clampFreeFeet() {
+  clampFreeFeet(force = false) {
     // 立っている間は landTouchingFeet がその場に着地させる。起き上がり中は足を床に着けて体を持ち上げる（脚を曲げて逃がさない）
-    if (this.state === 'stand' || (this.state === 'rise' && this.riseT > RISE_SEG[0])) return false // 座るまでは脚で床をよける（体ごと持ち上げると座る途中で腰が浮く）
+    if (!force && (this.state === 'stand' || (this.state === 'rise' && this.riseT > RISE_SEG[0]))) return false // 座るまでは脚で床をよける（体ごと持ち上げると座る途中で腰が浮く）
     let any = false
     for (let i = 0; i < 2; i++) {
       const f = this.feet[i]; if (f.planted) continue
@@ -473,7 +496,38 @@ export class Body {
       const f = this.feet[i]; if (f.planted || this.footDragged(i)) continue
       if (Math.min(this.wp[f.toeN].y, this.wp[f.heelN].y) < SOLE - 0.0005 && this.plantedCount() > 0) {
         const a = this.wp[f.ankle]
-        if (!this.canPlant(f, a.x, a.z)) { this.startFall(a.x - this.supportC[0], a.z - this.supportC[1]); return false } // 通路の外・開きすぎ = 足で受け止められない
+        if (!this.canPlant(f, a.x, a.z)) { this.startFall(a.x - this.supportC[0], a.z - this.supportC[1], 'land'); return false } // 通路の外・開きすぎ = 足で受け止められない
+        this.plantAt(f, a.x, a.z); landed = true
+      }
+    }
+    if (landed) { this.projectLegs(); this.updateSupport() }
+    return landed
+  }
+  // 立っている間の骨盤（目標姿勢）は、着いている足から脚が届く範囲に置く: 深くしゃがみすぎ・足の外へ出しすぎた所で脚が届かず転ぶのを防ぐ。
+  // 指はそれより先へ行ってよい（届かない分は橙の線で見える）。転ぶのは重心が足の外へ大きく出た時（balance）だけ（2026-12-20 本人「すぐこける」）
+  keepPelvisReach() {
+    if (this.state !== 'stand' || globalThis.__noKPR) return
+    const pl = this.feet.filter(f => f.planted); if (!pl.length) return
+    let cx = 0, cz = 0; for (const f of pl) { cx += f.A.x; cz += f.A.z } cx /= pl.length; cz /= pl.length
+    const R = pl.length === 2 ? PELVIS_REACH.r2 : PELVIS_REACH.r1, T = this.T, mv = PELVIS_REACH.maxMove
+    let ch = false
+    if (T.y < PELVIS_REACH.minY) { T.y = PELVIS_REACH.minY; ch = true }
+    if (pl.some(f => f.heel > PELVIS_REACH.heel * R)) { T.y += 0.004; ch = true } // かかとが上がりきるほど低くは下げない（かかと 50度を超えると脚の解が毎コマ変わって震えた） // しゃがみの一番深い所で止める（それより下へは脚が折りたためない）
+    if (T.y > PELVIS_Y + 0.004) { T.y = Math.max(PELVIS_Y + 0.004, T.y - mv); ch = true } // 脚は伸びきり以上に伸びない（膝を引き上げて骨盤ごと浮かない）
+    const dx = T.x - cx, dz = T.z - cz, d = Math.hypot(dx, dz)
+    if (d > R) { const k = Math.min(d - R, mv) / d; T.x -= dx * k; T.z -= dz * k; ch = true } // 1コマに動かすのは maxMove まで（片足が上がって範囲が変わった時に骨盤が跳ばない）
+    if (ch) this.fk()
+  }
+  syncDesired() { for (let i = 0; i < this.n; i++) this.qD[i].copy(this.q[i]); this.TD.copy(this.T) }
+  // 浮いている足（指で持っていない）のつま先・かかとが床に触れたら、その場で着地させる（床の下へ入れない）
+  landTouchingFeet() {
+    if (this.state !== 'stand') return false
+    let landed = false
+    for (let i = 0; i < 2; i++) {
+      const f = this.feet[i]; if (f.planted || this.footDragged(i)) continue
+      if (Math.min(this.wp[f.toeN].y, this.wp[f.heelN].y) < SOLE - 0.0005 && this.plantedCount() > 0) {
+        const a = this.wp[f.ankle]
+        if (!this.canPlant(f, a.x, a.z)) { this.startFall(a.x - this.supportC[0], a.z - this.supportC[1], 'land'); return false } // 通路の外・開きすぎ = 足で受け止められない
         this.plantAt(f, a.x, a.z); landed = true
       }
     }
@@ -498,7 +552,9 @@ export class Body {
       return
     }
     if (this.state === 'rise') {
-      this.riseT += dt
+      // 前のコマで床に入った分だけ体を持ち上げた量が多い時は、起き上がりの進みを遅くする（体が床から押し上げられて1コマ 3cm 以上跳ばない。2026-12-20）
+      const lift = this.liftPrev || 0
+      this.riseT += dt * (this.riseT < RISE_SEG[0] + RISE_SEG[1] ? clamp(1 - (lift - 0.008) / 0.02, 0.4, 1) : 1) // 立つ段（足が床に着いた後）は遅くしない
       let grabbed = false; for (const [id, t] of this.tasks) if (t.kind === 'drag' && !this.riseKeep.has(id)) grabbed = true // 起き上がりの後で新しくつかんだ時だけ
       if (grabbed && this.riseT > 0.05) { // つかんだら補助をやめる（腰が高ければ立った扱い、低ければ倒れた扱い）
         if (this.T.y > 0.75) this.endRise(); else { this.state = 'down'; this.syncDesired(); this.fallTasks = DOWN_PULL.map(([nm, w]) => ({ node: N[nm], pull: new V(0, -0.2, 0), w })) }
@@ -508,14 +564,20 @@ export class Body {
     // 速さの分は上限つき（姿勢を速く変えただけでは踏み出さない。押し出す力が無ければ筋力で止められる）
     let vx = this.comVel.x * BAL.capT, vz = this.comVel.z * BAL.capT; const vl = Math.hypot(vx, vz); if (vl > BAL.capMax) { vx *= BAL.capMax / vl; vz *= BAL.capMax / vl }
     let px = this.com.x + vx, pz = this.com.z + vz
+    // 片足で立ち、上げた足を指で持っている（踏み出せない）時は押しの上限を広げる: 片足立ちを大きく押せば転ぶ
+    const pinned = this.plantedCount() === 1 && (this.footDragged(0) || this.footDragged(1)) ? 4 : 1
     for (const [id, t] of this.tasks) {
       if (t.kind !== 'drag') continue
       const k = BAL_K[id] || 0, d = this.wpD[t.node]
-      px += k * (t.target.x - d.x); pz += k * (t.target.z - d.z) * (id === 'hips' ? HIPS_WZ : 1)
+      // 届かない分（指が体より先へ行った分）の押しは上限つき: 指を大きく動かしただけでは転ばない。転ぶのは重心そのものが大きく外れた時（2026-12-20）
+      let ex = k * (t.target.x - d.x), ez = k * (t.target.z - d.z) * (id === 'hips' ? HIPS_WZ : 1); const el = Math.hypot(ex, ez), cap = BAL.pushCap * k * (FOOT_OF[id] == null ? pinned : 1)
+      if (el > cap) { ex *= cap / el; ez *= cap / el }
+      px += ex; pz += ez
     }
     this.balP = [px, pz]
+    if (this.brace()) return
     // 骨盤が支えの外へ大きく出た（板のように傾いた）姿勢は保てない: 転ぶ
-    if (this.support.length >= 3) { const rp = closestIn(this.support, this.T.x, this.T.z); if (!rp.inside && rp.dist > BAL.pelvisOut) { this.startFall(this.T.x - this.supportC[0], this.T.z - this.supportC[1]); return } }
+    if (this.support.length >= 3) { const rp = closestIn(this.support, this.T.x, this.T.z); if (!rp.inside && rp.dist > BAL.pelvisOut) { this.startFall(this.T.x - this.supportC[0], this.T.z - this.supportC[1], 'pelvis'); return } }
     const nPl = this.plantedCount(), r = this.support.length >= 3 ? closestIn(this.support, px, pz) : { inside: true, dist: 0 }
     const out = this.balOut = r.inside ? 0 : r.dist
     if (this.balCool > 0 || this.resetT > 0) { this.outT = this.fallT = 0; return }
@@ -529,7 +591,30 @@ export class Body {
     // 押し出されている時間（踏み出しても戻せない・踏み出せない）。戻せれば減る
     this.stuckT = out > BAL.step ? this.stuckT + dt * (stuck ? 2 : 1) : Math.max(0, this.stuckT - 2 * dt)
     const recent = this.stepTimes.filter(t => this.time - t < 2.5).length
-    if (this.fallT > BAL.fallTime || this.hardT > 0.1 || this.stuckT > BAL.stuckTime || (recent >= 3 && this.outT > 0.06 && !stepping)) this.startFall(px - this.supportC[0], pz - this.supportC[1])
+    if (this.fallT > BAL.fallTime || this.hardT > 0.1 || this.stuckT > BAL.stuckTime || (recent >= 3 && this.outT > 0.06 && !stepping)) this.startFall(px - this.supportC[0], pz - this.supportC[1], this.fallT > BAL.fallTime ? 'out' : this.hardT > 0.1 ? 'hard' : this.stuckT > BAL.stuckTime ? 'stuck' : 'steps')
+  }
+  brace() {
+    const c = this.wp[N.chest], p = this.wp[N.pelvis], hx = c.x - p.x, hz = c.z - p.z, hl = Math.hypot(hx, hz), vy = Math.max(1e-4, c.y - p.y)
+    // 体の向き（足の向きの平均）で前後・左右に分ける
+    const yaw = (this.feet[0].yaw + this.feet[1].yaw) / 2, fx = -Math.sin(yaw), fz = -Math.cos(yaw)
+    const tFB = Math.atan2(Math.abs(hx * fx + hz * fz), vy) / R, tLR = Math.atan2(Math.abs(hx * fz - hz * fx), vy) / R
+    const e = this.braceE = Math.hypot(tFB / BRACE.fb, tLR / BRACE.lr)
+    if (e < BRACE.again) this.braceArmed = true
+    if (e < 1 || this.braceArmed === false || this.balCool > 0 || this.resetT > 0 || this.stepCool > 0 || this.plantedCount() < 2 || this.feet.some(f => f.step) || hl < 1e-4) return false
+    if (this.footDragged(0) || this.footDragged(1)) return false
+    const ux = hx / hl, uz = hz / hl, lat = tLR / BRACE.lr > tFB / BRACE.fb, [f0, f1] = this.feet
+    const spread = lat ? BRACE.spreadLR : BRACE.spreadFB, len = lat ? BRACE.lenLR : BRACE.lenFB
+    const s0 = f0.A.x * ux + f0.A.z * uz, s1 = f1.A.x * ux + f1.A.z * uz
+    if (Math.abs(s0 - s1) >= spread) { this.braceArmed = false; return false } // もう足が開いている
+    const f = Math.abs(s0 - s1) < 0.03 ? (ux * f0.side >= 0 ? f0 : f1) : s0 > s1 ? f0 : f1, o = f === f0 ? f1 : f0, i = this.feet.indexOf(f)
+    const so = f === f0 ? s1 : s0, sf = f === f0 ? s0 : s1, need = Math.max(0.06, Math.min(len, so + spread - sf))
+    let x = clamp(f.A.x + ux * need, -BOUNDS.x, BOUNDS.x), z = clamp(f.A.z + uz * need, BOUNDS.zMin, BOUNDS.zMax)
+    const dx = x - o.A.x, dz = z - o.A.z, dd = Math.hypot(dx, dz)
+    if (dd < 0.16) { x = o.A.x + dx / (dd || 1) * 0.16; z = o.A.z + dz / (dd || 1) * 0.16 }
+    if (!this.canPlant(f, x, z) || Math.hypot(x - o.A.x, z - o.A.z) > 0.62 || Math.hypot(x - f.A.x, z - f.A.z) < 0.04) { this.braceArmed = false; return false }
+    f.planted = false; f.step = { goal: new V(x, ANKLE_Y, z), t: 0, auto: true, bal: true }
+    this.stepCool = BRACE.cool; this.braceArmed = false; this.braces = (this.braces || 0) + 1; this.events.push('brace')
+    return true
   }
   footDragged(i) { const k = i === 0 ? 'R' : 'L', a = this.tasks.get('foot' + k), b = this.tasks.get('knee' + k); return (a && a.kind === 'drag') || (b && b.kind === 'drag') }
   tryStep(px, pz, out) {
@@ -552,7 +637,8 @@ export class Body {
     this.stepCool = 0.45; this.outT = 0; this.staggers++; this.events.push('stagger'); this.stepTimes.push(this.time); if (this.stepTimes.length > 8) this.stepTimes.shift()
     return true
   }
-  startFall(dx, dz) {
+  startFall(dx, dz, why = '') {
+    this.fallWhy = why
     const L = Math.hypot(dx, dz); if (L < 1e-6) { dx = 0; dz = 1 } else { dx /= L; dz /= L }
     for (const [id, t] of [...this.tasks]) if (t.kind === 'hold') this.tasks.delete(id) // 保持は外す（崩れる）
     this.resetSteps = null; this.resetT = 0; this.hardT = 0
@@ -594,6 +680,8 @@ export class Body {
   fallTouchdown() {
     if (this.state !== 'fall') return
     for (const nm of FLOOR_PTS) if (TORSO_FLOOR[nm[0]] && nm[2] == null && this.wp[N[nm[0]]].y - nm[1] < 0) { this.toDown(); return }
+    // 足のつま先・かかとが脚で床の上へ逃がせないまま床に入った（横へ大きく倒れる途中）: 倒れたことにして体ごと床の上へ（2026-12-20）
+    for (const f of this.feet) if (Math.min(this.wp[f.toeN].y, this.wp[f.heelN].y) < SOLE - 0.004) { this.toDown(); return }
   }
   // 起き上がり補助: 今の姿勢から「その場で立った姿勢」へ、関節ごとに 1.3 秒かけて目標をなめらかに移す（実際の体はばね・ダンパで追う）。
   // 瞬間移動しない。指で部位をつかんだら補助をやめてその姿勢から操作できる
@@ -655,7 +743,8 @@ export class Body {
         // つま先かかとが床に当たったら、そこで着地（床の下へ入らない）
         const touch = f.step.t > 0.1 && Math.min(this.wp[f.toeN].y, this.wp[f.heelN].y) < SOLE - 0.004
         if ((f.step.t > 0.15 && a.y < ANKLE_Y + 0.02 && near) || touch || f.step.t > (f.step.bal ? 0.6 : 1.5)) {
-          if (this.state === 'stand' && !this.canPlant(f, a.x, a.z)) this.startFall(a.x - this.supportC[0], a.z - this.supportC[1])
+          const far = f.step.bal && Math.hypot(a.x - f.step.goal.x, a.z - f.step.goal.z) > 0.25 // 踏み出した足が行き先から大きく外れたまま（体に振り回された）= 足で受け止められない
+          if (this.state === 'stand' && (far || !this.canPlant(f, a.x, a.z))) this.startFall(a.x - this.supportC[0], a.z - this.supportC[1], far ? 'swing' : 'plant')
           else if (this.state !== 'stand' && a.y > ANKLE_Y + 0.03) f.step = null // 転んでいる途中で宙にある足は床に着けない（床の下へ引き込まない）
           else this.plantAt(f, clamp(a.x, -BOUNDS.x, BOUNDS.x), clamp(a.z, BOUNDS.zMin, BOUNDS.zMax))
         }
@@ -782,6 +871,8 @@ export class Body {
         if (D.c !== 1) rest *= 0.5
       } else {
         _q1.copy(this.restFor(D.j)).multiply(_q2.copy(this.q[D.j]).invert()); rotvec(_q1, _v1); re = _v1.dot(D.ax)
+        // 立っている間の骨盤の左右の傾き（ロール）は強めに戻す: 上半身を横へ引いた時に骨盤ごと傾くと、上がった側の脚が床に届かず転んでいた（2026-12-20）
+        if (D.j === 0 && D.ax === AX.z && this.state === 'stand' && nPl > 0 ) rest *= nPl === 2 ? (this.tasks.has('chest') ? ROOT_ROLL_CHEST : ROOT_ROLL) : ROOT_ROLL1 // 胸を指で動かしている・離して保っている時は今まで通り（指についていく・離した姿勢が残る）
       }
       A[d * nd + d] += rest + 0.02
       b[d] += rest * re
@@ -848,20 +939,51 @@ export class Body {
   // 脚が床の足まで届かなかった（projectLegs の上限で足りなかった）時: 立っていればその足を浮かせて骨盤の下へ踏み直す。
   // 支えの足が残らない・踏み直す先に着けない時は転ぶ。転んでいる途中なら、その足を床の拘束から外す（倒れる体を脚で止めない）
   reachFail() {
-    const bad = this.feet.filter(f => f.planted && f.legErr > REACH_TOL); if (!bad.length) return false
+    let bad = this.feet.filter(f => f.planted && f.legErr > REACH_TOL); if (!bad.length) return false
     if (this.state === 'fall') { // 転んでいる途中: 床の近くの足は脚が届く所（今の足首の真下）へ滑らせて着け直す。床から離れた足は外す
       for (const f of bad) { const a = this.wp[f.ankle]; if (a.y < ANKLE_Y + 0.03 && this.canPlant(f, a.x, a.z)) this.plantAt(f, a.x, a.z); else { f.planted = false; f.step = null } }
       return true
     }
     if (this.state !== 'stand') return false
+    // 立っている間に脚が床に届かないのは「姿勢の計算の行き詰まり」で、バランスを失ったのではない: 転ばずに足で片づける（2026-12-20 本人「すぐこける」。
+    // 公開版で指で引いた時の転倒 47/200 のうち 39 がここだった）。転ぶのは balance（重心が足の外へ大きく出た時）だけ
+    let fixed = false
+    for (const f of bad) { // 膝・足を指で引いて届かない足は、床から上げる（片足立ちになる）
+      const i = this.feet.indexOf(f), o = this.feet[1 - i]
+      if (this.footDragged(i) && o.planted && o.legErr <= REACH_TOL) { f.planted = false; f.step = null; fixed = true }
+    }
+    const sf = this.feet.find(f => !f.planted && f.step) // 踏み出し中に軸足が届かない: 床の近くなら踏み出し中の足をその場に下ろして両足で受ける
+    if (sf && bad.length) { const a = this.wp[sf.ankle]; if (a.y < ANKLE_Y + 0.12 && this.canPlant(sf, a.x, a.z)) { this.plantAt(sf, a.x, a.z); sf.step = null; fixed = true } }
+    if (fixed) this.projectLegs()
+    // 足首が床の足の近く（数cm）にある足は、その場で着け直す（足を少しにじらせる）。1秒あたり SHUFFLE.perSec まで
+    this.shuffleUsed = Math.max(0, (this.shuffleUsed || 0) - SHUFFLE.perSec * (this.time - (this.shuffleAt ?? this.time))); this.shuffleAt = this.time
+    for (const f of this.feet) if (f.planted && f.legErr > REACH_TOL) {
+      const a = this.wp[f.ankle], A = f.heel > 0 ? f.Aeff : f.A, dh = Math.hypot(a.x - A.x, a.z - A.z), dy = a.y - A.y
+      if (f.legErr < SHUFFLE.max && dy > -0.005 && dy < 0.04 && this.shuffleUsed + dh < SHUFFLE.perSec * 0.5 && this.canPlant(f, a.x, a.z)) {
+        const ddx = a.x - A.x, ddz = a.z - A.z; f.A.x += ddx; f.A.z += ddz; f.toe.x += ddx; f.toe.z += ddz
+        this.shuffleUsed += dh; this.shuffles = (this.shuffles || 0) + 1; fixed = true
+      }
+    }
+    if (fixed) { this.projectLegs(); if (!this.feet.some(f => f.planted && f.legErr > REACH_TOL)) return true }
+    // 腰が低すぎて脚が折りたためない（両足とも足首が床より下へ行く）: 骨盤を上げる。転ばずにしゃがみの一番深い所で止まる
+    const low = this.feet.filter(f => f.planted && f.legErr > REACH_TOL)
+    const kneeFlex = f => -2 * Math.atan2(this.q[f.knee].x, this.q[f.knee].w) / R
+    if (low.length && low.every(f => kneeFlex(f) > 125 && f.legErr < 0.06 && this.wp[f.ankle].y < (f.heel > 0 ? f.Aeff : f.A).y - REACH_TOL * 0.5)) {
+      const up = Math.min(0.03, Math.max(...low.map(f => (f.heel > 0 ? f.Aeff : f.A).y - this.wp[f.ankle].y)) + 0.002)
+      this.T.y += up; this.legBudget = 0.01; this.projectLegs(); if (!this.feet.some(f => f.planted && f.legErr > REACH_TOL)) return true
+    }
+    bad.length = 0; for (const f of this.feet) if (f.planted && f.legErr > REACH_TOL) bad.push(f)
+    if (!bad.length) return true
     const good = this.feet.filter(f => f.planted && f.legErr <= REACH_TOL)
     const f = bad.length === 1 && good.length === 1 ? bad[0] : null, h = f && this.wp[f.hip]
     const gx = f && clamp(h.x + f.side * 0.03, -BOUNDS.x, BOUNDS.x), gz = f && clamp(h.z, BOUNDS.zMin, BOUNDS.zMax)
     if (!f || this.footDragged(this.feet.indexOf(f)) || !this.canPlant(f, gx, gz)) {
-      const [px, pz] = this.balP; this.startFall(px - this.supportC[0] || this.T.x - this.supportC[0], pz - this.supportC[1] || this.T.z - this.supportC[1])
+      if (globalThis.__RF) __RF.push({ bad: bad.map(f => { const a = this.wp[f.ankle], A = f.heel > 0 ? f.Aeff : f.A; return [(f === this.feet[0] ? 'R' : 'L'), +(f.legErr * 100).toFixed(1), +((a.y - A.y) * 100).toFixed(1)] }), good: good.length, pl: this.plantedCount(), step: this.feet.map(f => !!f.step).join(), drag: f ? this.footDragged(this.feet.indexOf(f)) : null, can: f ? this.canPlant(f, gx, gz) : null, Ty: +this.T.y.toFixed(2), sh: +(this.shuffleUsed||0).toFixed(2) })
+      const [px, pz] = this.balP; this.startFall(px - this.supportC[0] || this.T.x - this.supportC[0], pz - this.supportC[1] || this.T.z - this.supportC[1], 'reach')
       return this.reachFail() // 転び始めた: 転倒中の扱い（足を届く所へ滑らせる・離れた足は外す）
     }
     f.planted = false; f.step = { goal: new V(gx, ANKLE_Y, gz), t: 0, auto: true, bal: true }
+    this.clampFreeFeet(true) // 届かずに床より下にあった足は、上げた時に床の上へ（1コマだけ床に入って見えないように）
     this.stepCool = 0.45; this.staggers++; this.events.push('stagger'); this.stepTimes.push(this.time); if (this.stepTimes.length > 8) this.stepTimes.shift()
     return true
   }
@@ -889,12 +1011,15 @@ export class Body {
   twistLeg(f, A, ang, Qf) { // 脚を股関節-足首の線のまわりに回して、足首に要るねじれ ang を 0 へ（向きは試して小さくなる方）
     const H = this.wp[f.hip], u = _v4.subVectors(A, H).normalize(), p = NODES[f.hip].parent, q0 = _q4.copy(this.q[f.hip])
     const yOf = () => { _q1.copy(this.wq[f.knee]).invert().multiply(Qf); return _e.setFromQuaternion(_q1, 'ZXY').y }
-    let best = Math.abs(ang), bq = q0.clone()
-    for (const sg of [1, -1]) {
+    let best = Math.abs(ang), bq = q0.clone(), bs = 0
+    // 前のコマと同じ向きを先に試し、もう一方は はっきり良い時だけ選ぶ（深くしゃがんでかかとが上がった時、向きがコマごとに入れ替わって脚が震えた。2026-12-20）
+    const first = f.twSign || 1
+    for (const sg of [first, -first]) {
       this.q[f.hip].copy(q0); _q2.setFromAxisAngle(u, sg * ang)
       _q1.copy(this.wq[p]).invert().multiply(_q2).multiply(this.wq[p]); this.q[f.hip].premultiply(_q1).normalize(); project(NODES[f.hip], this.q[f.hip]); this.fk()
-      const y = Math.abs(yOf()); if (y < best - 1e-6) { best = y; bq.copy(this.q[f.hip]) }
+      const y = Math.abs(yOf()); if (y < (bs ? best * 0.8 : best) - 1e-6) { best = y; bq.copy(this.q[f.hip]); bs = sg }
     }
+    if (bs) f.twSign = bs
     this.q[f.hip].copy(bq); this.fk()
   }
   leg2(f, A) { // 2本の骨のIK（太ももの基底を直接決める）
