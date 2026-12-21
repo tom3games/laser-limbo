@@ -1,7 +1,9 @@
-// ゲームの進行（タイトル→遊び方→開始の演出→レーザー→結果）・当たり判定の実行・音・画面。
-// 体の姿勢は body.js だけが決める。ここは体を読んで、レーザーを動かし、当たったかを数える（指示書44章の 9〜11）
-import { ZS, Z_END, NEAR, NC, COLLIDERS, LASER_R, capsulesOf, segSeg, lastST, lineAt, PATTERNS, needToClear, planGroup, diffAt, makeAutoRun, standDev, STAND_TOL, RESET_COST } from './laser-core.js?v=4'
-import { buildLaserView } from './laser-view.js?v=4'
+// ゲームの進行（タイトル→遊び方→開始の演出→レーザー→結果）・ラボの当たり判定・音・画面。
+import { ActionRun } from './action.js?v=1'
+import { bakeMoves, applyPose, knockback } from './moves.js?v=1'
+import { icons, buildPad } from './pad.js?v=1'
+import { ZS, Z_END, NEAR, NC, COLLIDERS, LASER_R, capsulesOf, segSeg, lastST, lineAt, PATTERNS, needToClear, planGroup, diffAt, standDev, STAND_TOL, RESET_COST } from './laser-core.js?v=4'
+import { buildLaserView } from './laser-view.js?v=5'
 
 const $ = s => document.querySelector(s)
 const S = () => (typeof Snd !== 'undefined' ? Snd : null)
@@ -38,15 +40,58 @@ export function createGame(o) {
 
   // ---------------------------------------------------------------- 状態
   const G = {
-    mode: 'title', paused: false, t: 0, phaseT: 0, run: [], idx: 0, groups: [], lasers: [], dodged: 0, near: 0, total: 0, lv: 1,
-    hit: null, introLen: 0, shotWanted: false, shot: '', howSeen: false, howFor: 'play', howPage: 0, holdBody: false, best: null, result: null, nextAt: 0, practiceLaser: false,
-    stats: { hits: 0, passes: 0, samples: 0, plans: [], noPlan: 0 },
+    mode: 'title', paused: false, t: 0, phaseT: 0, action: null, idx: 0, groups: [], lasers: [], dodged: 0, near: 0, total: 0, lv: 1,
+    hit: null, introLen: 0, shotWanted: false, shot: '', howSeen: false, howFor: 'play', howPage: 0, holdBody: false, best: null, result: null, practiceLaser: false,
+    stats: { hits: 0, passes: 0, samples: 0 },
   }
-  try { G.best = JSON.parse(store.get('ll_best') || 'null') } catch (e) { G.best = null }
+  try { G.best = JSON.parse(store.get('ll_action_best') || 'null') } catch (e) { G.best = null }
   const capsNow = new Float64Array(NC * 6), capsPrev = new Float64Array(NC * 6), capsLerp = new Float64Array(NC * 6)
   let capsInit = false
 
-  // ---------------------------------------------------------------- レーザー（1本ずつ）
+  const tracks=bakeMoves(body)
+  const pad=buildPad(store,id=>{
+    if (G.paused || G.mode!=='play' || !G.action.tap(id)) return false
+    play('cloth',{vol:.68,rate:id==='slide' ? .8 : 1.12})
+    pad.render(G.action,true)
+    return true
+  })
+  let fly=null
+  function actionStep() {
+    const run=G.action, event=run.step()
+    applyPose(body,run.pose)
+    G.t=run.clock/60
+    G.lv=run.wave?.level || G.lv
+    G.idx=run.index
+    G.lasers=run.beams
+    G.dodged=run.dodged
+    G.near=run.near
+    if (event==='warn') { play('warn',{vol:.68}); room.setAlarm(true) }
+    if (event==='form') play('form',{vol:.5})
+    if (event==='move') room.setAlarm(false)
+    if (run.wave && run.age===run.wave.open && !run.move) play('count',{vol:.25,rate:1.35})
+    if (event==='rush') play('pass',{vol:.52})
+    if (event==='pass') {
+      const close=run.beams.some(b=>b.minGap<NEAR)
+      play(close?'near':'dodge',{vol:.6})
+      G.stats.passes+=run.beams.length
+    }
+    if (event==='clear') finish(true)
+    if (event!=='hit') return
+    G.stats.hits++
+    G.hit={part:run.hit.part,pt:run.hit.pt,t:G.t,move:run.move}
+    // 接触コマは掃引で見つけた時刻まで戻してから撮る。
+    const prev=run.hit.previous
+    body.T.lerp(prev.T,1-run.hit.f)
+    body.q.forEach((q,i)=>q.slerp(prev.q[i],1-run.hit.f))
+    body.fk()
+    view.showHit(capsulesOf(body.wp,body.wq),[run.hit.i],new THREE.Vector3(...run.hit.pt))
+    play('zap',{vol:.9}); play('grunt',{vol:.75,delay:.05}); S()?.duck(.35,1.2)
+    flash(.8)
+    G.mode='dying'; G.phaseT=0; G.holdBody=true; G.shotWanted=true
+    room.setAlarm(true)
+  }
+
+  // ラボだけはドラッグ中の姿勢で狙いを決める。
   function spawnGroup(p, mirror, practice) {
     const grp = { p, mirror, lasers: [], passed: false, practice, t0: G.t }
     for (const spec of p.lasers) {
@@ -58,37 +103,14 @@ export function createGame(o) {
     play('warn', { vol: 0.7 }); room.setAlarm(true)
     return grp
   }
-  // 姿勢で決めるレーザー: 予告を出すこの瞬間の体を読んで線を決める（laser-core.js の planGroup）
-  // 前の組がまだ来ている間に決める時は、その組が体を抜けるまで動けない分を、逃げ道を作れる秒から引く
-  const SLOWS = [0, 0.8, 1.6, 2.4, 3.2, 4.0]
-  function arrivalOf(g) { return g.t0 + g.p.warn + 0.18 + g.p.app }
-  function planNow(slot, practice) {
-    const D = diffAt(slot.k), down = body.state !== 'stand'
-    const app = D.app + (down ? 1.6 : 0), warn = D.warn // 倒れている時は起き上がる分だけ遅く来る
-    let busyFor = 0; for (const g of G.groups) if (!g.passed && !g.practice) busyFor = Math.max(busyFor, arrivalOf(g) - G.t)
-    // 逃げ道を作れる秒 = 予告＋接近 − 前の組を抜けるまで − 反応 0.6 秒 − 倒れていれば起き上がり − 立った姿勢から外れていれば姿勢リセットの分
-    // 逃げ道の姿勢を置く場所: そのままなら今の足の位置。姿勢リセット・起き上がりを挟むなら、リセットは足を通路の真ん中へ戻すので真ん中（0）
-    const footX = down ? Math.max(-0.6, Math.min(0.6, body.T.x)) : body.footMid(0)
-    const needReset = down || standDev(capsNow, footX) > STAND_TOL
-    const anchorX = needReset ? [footX, footX * 0.5, 0] : footX // リセットは足を真ん中へ踏み直すが、戻りきらないこともある（今の位置〜真ん中のどこでも抜けられる物だけ）
-    const budget = warn + 0.18 + app - busyFor - 0.6 - (down ? 1.9 : needReset ? RESET_COST : 0)
-    const last = G.groups.length ? G.groups[G.groups.length - 1].p.lasers : G.lastLasers
-    // 今の姿勢から間に合う逃げ道が無ければ、遅く来るレーザーにして逃げ道を作る時間を足す（低くかがんだままの時など）
-    const plan = planGroup({ caps: capsNow, anchorX, footX, n: slot.n, k: slot.k, budget, slows: SLOWS, last, first: slot.first })
-    if (!plan) return null
-    const slow = plan.slow
-    G.lastLasers = plan.lasers
-    if (!practice) G.stats.plans.push({ i: G.idx, k: +slot.k.toFixed(2), n: plan.lasers.length, esc: plan.escapes.length, relaxed: plan.relaxed, slow, need: +plan.need.toFixed(3), budget: +(budget + slow).toFixed(2), busyFor: +busyFor.toFixed(2), down, t: +G.t.toFixed(2) })
-    return { id: 'auto', lv: slot.lv || 1, warn, app: app + slow, gap: 0, mirror: false, auto: true, lasers: plan.lasers, escapes: plan.escapes.slice().sort((x, y) => y.gap - x.gap).map(e => e.id), anchorX: footX } // 逃げ道は隙間の広い順
-  }
-  function spawnAuto(slot) {
-    const p = planNow({ ...slot, first: G.idx === 0 }, false)
-    if (!p) { G.stats.noPlan++; G.nextAt = G.t + 0.25; return } // 逃げ道のある線が無ければ出さない（少し待って今の姿勢で決め直す）
-    if (p.lasers.length !== slot.n) { G.total += p.lasers.length - slot.n; slot.n = p.lasers.length }
-    G.idx++; G.lv = slot.lv
-    const g = spawnGroup(p, false, false)
-    const nx = G.run[G.idx]
-    if (nx && nx.auto) G.nextAt = arrivalOf(g) - diffAt(nx.k).lead
+  function planNow(slot) {
+    capsulesOf(body.wp,body.wq,capsNow)
+    const down=body.state!=='stand', footX=down?body.T.x:body.footMid(0)
+    const reset=down || standDev(capsNow,footX)>STAND_TOL
+    const D=diffAt(slot.k), app=D.app+(down?1.6:0)
+    const budget=D.warn+.18+app-.6-(down?1.9:reset?RESET_COST:0)
+    const plan=planGroup({caps:capsNow,anchorX:reset?[footX,footX*.5,0]:footX,footX,n:1,k:slot.k,budget,slows:[0,.8,1.6,2.4,3.2,4]})
+    return plan && {id:'lab',lv:1,warn:D.warn,app:app+plan.slow,lasers:plan.lasers}
   }
   const _seg = new Float64Array(4)
   // 1ステップ分のレーザーを動かして、体との接触を掃引で調べる（前のコマ→今のコマの間を 1cm ごとに、体の姿勢も同じ割合で補間）
@@ -130,15 +152,8 @@ export function createGame(o) {
   }
   function pass(L) {
     L.passed = true; G.stats.passes++
-    if (L.grp.practice) return
-    G.dodged++
-    if (L.minGap < NEAR) { G.near++; play('near', { vol: 0.8 }); play('cloth', { vol: 0.5 }); G.nearFx = 0.35; G.nearPt = L.minPt }
   }
-  function groupPassed(g) {
-    if (g.practice) { G.practiceLaser = false; return }
-    play('dodge', { vol: 0.45 })
-    if (!g.p.auto) G.nextAt = G.t + g.p.gap
-  }
+  function groupPassed() { G.practiceLaser=false }
   function hitBy(L, i, f) {
     G.stats.hits++
     const part = COLLIDERS[i].part
@@ -155,39 +170,37 @@ export function createGame(o) {
     G.hit = { part, need, nearPart, unstable: body.state !== 'stand' || body.comMargin < -0.01, practice: L.grp.practice, kind: L.spec.k, pattern: L.grp.p.id, pt: pt.toArray(), idxs, t: G.t }
     view.showHit(capsLerp, idxs, pt)
     play('zap', { vol: 0.9 }); play('grunt', { vol: 0.75, delay: 0.05 }); S()?.duck(0.35, 1.2)
-    flash(L.grp.practice ? 0.35 : 0.8)
-    if (L.grp.practice) { for (const M of L.grp.lasers) M.phase = 'stop'; G.practiceHitT = 0.9; return }
-    for (const M of G.lasers) M.phase = M.phase === 'move' ? 'stop' : M.phase === 'warn' ? 'gone' : M.phase
-    G.lasers = G.lasers.filter(M => M.phase !== 'gone')
-    G.mode = 'dying'; G.phaseT = 0; G.holdBody = true; G.shotWanted = true; o.onInput(false)
-    room.setAlarm(true)
+    flash(.35)
+    for (const M of L.grp.lasers) M.phase='stop'
+    G.practiceHitT=.9
   }
   function flash(a) { const f = $('#flash'); f.style.transition = 'none'; f.style.opacity = a; requestAnimationFrame(() => { f.style.transition = 'opacity .6s'; f.style.opacity = 0 }) }
 
   // ---------------------------------------------------------------- 1ステップ（固定 1/60 秒。main.js の tick から体のステップの後に呼ぶ）
   function step(dt) {
     if (G.paused) return
-    capsulesOf(body.wp, body.wq, capsNow); if (!capsInit) { capsPrev.set(capsNow); capsInit = true }
+    if (G.mode==='practice') {
+      capsulesOf(body.wp,body.wq,capsNow)
+      if (!capsInit) { capsPrev.set(capsNow); capsInit=true }
+    }
     G.phaseT += dt
     if (G.mode === 'intro') intro(dt)
     if (G.mode === 'play') {
-      G.t += dt
-      const busy = G.groups.some(g => !g.passed && !g.practice), r = G.run[G.idx]
-      if (r && r.auto ? G.t >= G.nextAt : !busy && G.t >= G.nextAt) {
-        if (r && r.auto) spawnAuto(r)
-        else if (r) { G.idx++; G.lv = r.p.lv; spawnGroup(r.p, r.mirror, false) }
-        else if (!G.groups.length) return finish(true)
-      }
+      actionStep()
+      if (G.hit) capsulesOf(body.wp,body.wq,capsNow)
+      else capsNow.set(G.action.pose.caps)
     }
-    if (G.mode === 'play' || G.mode === 'practice') stepLasers(dt)
+    if (G.mode === 'practice') stepLasers(dt)
     if (G.mode === 'practice' && G.practiceHitT > 0) { G.practiceHitT -= dt; if (G.practiceHitT <= 0) { view.hideHit(); G.lasers = G.lasers.filter(L => L.grp.practice && L.phase !== 'stop'); G.groups = G.groups.filter(g => g.lasers.some(L => L.phase !== 'stop')); G.practiceLaser = false; room.setAlarm(null) } }
     if (G.mode === 'dying') {
-      if (G.phaseT > 0.55 && G.holdBody) { // 力が抜けて倒れる（指示書35章）
-        G.holdBody = false; o.releaseAll(); view.hideHit()
-        if (body.state === 'stand') body.startFall((Math.random() - 0.5) * 0.2, -0.3)
-        play('thud', { vol: 0.7, delay: 0.5 })
+      if (G.phaseT>=.14 && G.holdBody) {
+        if (!fly) { $('#pad').style.visibility='hidden'; view.hideHit(); G.lasers=[]; fly=knockback(body) }
+        if (fly(G.phaseT-.14)) {
+          G.holdBody=false
+          play('thud',{vol:.8})
+        }
       }
-      if (G.phaseT > 2.0) finish(false)
+      if (G.phaseT>1.85) finish(false)
     }
     if (G.mode === 'clearing' && G.phaseT > 2.2) showResult()
     capsPrev.set(capsNow)
@@ -206,7 +219,7 @@ export function createGame(o) {
     } else G.gateGlow = 1
     const c0 = G.introLen - 1.8
     for (let k = 0; k < 3; k++) { const at = c0 + k * 0.6; if (t >= at && t - dt < at) count(String(3 - k)) }
-    if (t >= G.introLen) { count(o.T().go, true); room.setAlarm(null); G.mode = 'play'; G.phaseT = 0; G.t = 0; G.nextAt = 0.4; renderer.toneMappingExposure = 1.05 }
+    if (t >= G.introLen) { count(o.T().go, true); room.setAlarm(null); G.mode = 'play'; G.phaseT = 0; G.t = 0; renderer.toneMappingExposure = 1.05 }
   }
   function count(s, word) {
     const c = $('#count'); c.textContent = s; c.style.fontSize = word ? '44px' : ''; c.classList.remove('go'); void c.offsetWidth; c.classList.add('go')
@@ -219,11 +232,19 @@ export function createGame(o) {
   function hud(mode) {
     $('#topPlay').hidden = !(mode === 'play' || mode === 'intro' || mode === 'dying' || mode === 'clearing')
     $('#topPractice').hidden = mode !== 'practice'
-    $('#botBar').hidden = !(mode === 'play' || mode === 'intro' || mode === 'practice' || mode === 'dying' || mode === 'clearing')
+    $('#pad').style.visibility=''
+    $('#botBar').hidden = mode!=='practice'
+    $('#pad').hidden = !['intro','play','dying','clearing'].includes(mode)
+    pad.render(G.action,false)
+    if (mode!=='practice') $('#toast').classList.remove('show')
     $('#bLaser').hidden = mode !== 'practice'
     $('#hint').hidden = mode !== 'practice'
   }
-  function clearLasers() { G.lasers = []; G.groups = []; view.hideHit(); G.hit = null; G.practiceLaser = false; room.setAlarm(null) }
+  function clearLasers() {
+    G.action=null; fly=null; G.holdBody=G.shotWanted=false; G.practiceHitT=0
+    $('#count').classList.remove('go')
+    G.lasers = []; G.groups = []; view.hideHit(); G.hit = null; G.practiceLaser = false; room.setAlarm(null)
+  }
   function toTitle() {
     G.mode = 'title'; G.paused = false; clearLasers(); o.releaseAll(); body.reset(true); capsInit = false
     view.setDoors(0); G.gateGlow = 0; renderer.toneMappingExposure = 1.05
@@ -231,11 +252,13 @@ export function createGame(o) {
   }
   function startRun(full) {
     clearLasers(); o.releaseAll(); body.reset(true); capsInit = false
-    G.run = makeAutoRun(); G.total = G.run.reduce((s, r) => s + (r.auto ? r.n : r.p.lasers.length), 0); G.lastLasers = null; G.stats.plans = []; G.stats.noPlan = 0
+    G.action=new ActionRun(tracks)
+    G.total=G.action.total
+    G.stats.hits=G.stats.passes=0
     G.idx = 0; G.dodged = 0; G.near = 0; G.t = 0; G.lv = 1; G.result = null; G.shot = ''
     G.mode = 'intro'; G.phaseT = 0; G.introLen = full ? 3.4 : 1.9; G.paused = false
     view.setDoors(full ? 0 : 1); if (full) renderer.toneMappingExposure = 0.12
-    showView(null); hud('intro'); o.onInput(true)
+    showView(null); hud('intro'); o.onInput(false)
     const s = S(); if (s) { s.init(); s.loop('hum', 'snd/hum.mp3', VOL.hum) } music(VOL.bgm)
   }
   function startPractice() {
@@ -253,22 +276,22 @@ export function createGame(o) {
     if (!clear) play('over', { vol: 0.6 })
     const rec = { d: G.dodged, t: Math.round(G.t * 10) / 10, n: G.near, c: clear }
     const better = !G.best || rec.d > G.best.d || (rec.d === G.best.d && rec.t > G.best.t)
-    if (better) { G.best = rec; store.set('ll_best', JSON.stringify(rec)) }
+    if (better) { G.best = rec; store.set('ll_action_best', JSON.stringify(rec)) }
     G.result = { clear, rec, newBest: better, hit: G.hit }
     renderResult(); showView('#vResult'); hud('result'); music(VOL.bgmResult)
   }
   function lineSpans(el, parts) { el.textContent = ''; for (const p of parts) { const s = document.createElement('span'); s.textContent = p; el.appendChild(s) } }
   function hitTexts() {
     const T = o.T(), h = G.result.hit
-    if (G.result.clear || !h) return { line: T.clearLine(G.total), need: '' }
+    if (G.result.clear || !h) return { line: T.clearLine(G.total), move: '' }
     const name = k => T.hitParts[k] || k
-    return { line: T.hitLine(name(h.part), h.nearPart && name(h.nearPart), h.unstable), need: h.need > 0.002 ? T.needLine(Math.max(1, Math.ceil(h.need * 100))) : '' }
+    return { line: T.hitLine(name(h.part)), move: h.move ? T.lastMove(T.moves[h.move]) : '' }
   }
   function renderResult() {
     if (!G.result) return
     const T = o.T(), r = G.result, tx = hitTexts()
     $('#rHead').textContent = r.clear ? T.clear : T.over; $('#rHead').classList.toggle('clear', r.clear)
-    lineSpans($('#rLine'), tx.line); $('#rNeed').textContent = tx.need; $('#rNeed').hidden = !tx.need
+    lineSpans($('#rLine'), tx.line); $('#rNeed').textContent = tx.move; $('#rNeed').hidden = !tx.move
     $('#rDodge').textContent = `${r.rec.d}/${G.total}`; $('#rTime').textContent = fmt(r.rec.t); $('#rNear').textContent = r.rec.n
     $('#rBest').textContent = G.best ? G.best.d : r.rec.d; $('#rNew').textContent = r.newBest && r.rec.d > 0 ? T.newBest : ''
     const img = $('#rShot'); img.hidden = !G.shot; if (G.shot) img.src = G.shot
@@ -277,12 +300,10 @@ export function createGame(o) {
 
   // 遊び方（数ページ＋下に広告。次へボタンは全ページ同じ要素・同じ位置）
   const ICONS = {
-    drag: '<svg viewBox="0 0 56 56" fill="none" stroke="#eef1f4" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="22" cy="11" r="5"/><path d="M22 16v16M22 32l-6 14M22 32l6 14M12 22l10-3 10 3"/><circle cx="40" cy="14" r="7" stroke="#ffb547"/><path d="M34 13l-8-1" stroke="#ffb547" stroke-dasharray="2 3"/></svg>',
-    chain: '<svg viewBox="0 0 56 56" fill="none" stroke="#eef1f4" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="33" cy="10" r="5"/><path d="M31 15c-4 6-5 11-4 17M27 32l-5 15M27 32l7 15M29 19l-12 4"/><path d="M40 8l6-2M42 14l5 1" stroke="#ffb547"/></svg>',
+    ...icons,
+    timing:'<svg viewBox="0 0 56 56"><rect x="2" y="21" width="52" height="14" rx="4" fill="#33495b"/><rect x="23" y="21" width="19" height="14" fill="#22cb93"/><rect x="29" y="14" width="4" height="28" fill="white"/></svg>',
     gate: '<svg viewBox="0 0 56 56" fill="none" stroke-linecap="round"><rect x="6" y="6" width="44" height="44" rx="3" stroke="#59616c" stroke-width="3"/><path d="M8 24h40" stroke="#ff3b30" stroke-width="3"/><path d="M8 24h40" stroke="#ff3b30" stroke-width="9" opacity=".25"/><path d="M50 24l4 0" stroke="#ff3b30" stroke-width="2" stroke-dasharray="2 2"/></svg>',
     hit: '<svg viewBox="0 0 56 56" fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="24" cy="10" r="5" stroke="#eef1f4" stroke-width="2.4"/><path d="M24 15v17M24 32l-6 14M24 32l6 14M24 20l14-4" stroke="#eef1f4" stroke-width="2.4"/><path d="M4 17h48" stroke="#ff3b30" stroke-width="2.6"/><circle cx="37" cy="16" r="5" stroke="#ff3b30" stroke-width="2"/></svg>',
-    hold: '<svg viewBox="0 0 56 56" fill="none" stroke="#eef1f4" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="20" cy="12" r="5"/><path d="M20 17v15M20 32l-6 14M20 32l6 14M20 21l12-9"/><circle cx="34" cy="10" r="5" stroke="#9fd3ff"/><path d="M44 30h8M48 26v8" stroke="#9fd3ff" opacity="0"/></svg>',
-    rise: '<svg viewBox="0 0 56 56" fill="none" stroke="#eef1f4" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="40" r="4.5"/><path d="M15 42h22l10 4M24 42l6-8" /><path d="M40 12v14M34 18l6-6 6 6" stroke="#ffb547"/></svg>',
   }
   function renderHow() {
     const T = o.T(), pg = T.how[G.howPage], last = G.howPage === T.how.length - 1
@@ -313,7 +334,7 @@ export function createGame(o) {
   $('#bQuit').addEventListener('click', toTitle)
   $('#bLaser').addEventListener('click', () => {
     if (G.mode !== 'practice' || G.practiceLaser) return
-    const p = planNow({ k: 0.15, n: 1, lv: 1 }, true); if (!p) return // 練習でも今の姿勢を狙う
+    const p = planNow({ k: 0.15 }); if (!p) return // 練習でも今の姿勢を狙う
     G.practiceLaser = true; spawnGroup(p, false, true)
   })
   $('#bSnd').addEventListener('click', () => { muted = !muted; store.set('ll_mute', muted ? '1' : '0'); S()?.setMute(muted); syncSnd() })
@@ -333,19 +354,19 @@ export function createGame(o) {
   document.addEventListener('visibilitychange', () => { if (document.hidden && (G.mode === 'play' || G.mode === 'intro')) setPause(true) })
 
   // ---------------------------------------------------------------- 描画の前後
-  function frame(dt) {
-    if (G.nearFx > 0) G.nearFx -= dt
+  function frame() {
     beamSound()
     // 遊んでいる間の表示（数字だけ）
     if (!$('#topPlay').hidden) { $('#hDodge').textContent = `${G.dodged}/${G.total}`; $('#hLv').textContent = G.lv; $('#hTime').textContent = fmt(G.t) }
   }
   const list = []
   function draw() {
+    if (!$('#pad').hidden) pad.render(G.action,G.mode==='play' && !G.paused)
     list.length = 0
     for (const L of G.lasers) list.push(L.phase === 'gone' ? null : L)
     view.update(1 / 60, list, G.gateGlow || 0)
-    if (G.nearFx > 0 && G.nearPt && G.mode !== 'dying') { view.spark.visible = true; view.spark.position.set(...G.nearPt); const s = 0.25 + G.nearFx; view.spark.scale.set(s, s, 1) }
-    else if (G.mode !== 'dying' && !(G.practiceHitT > 0)) view.spark.visible = false
+    const a=G.action
+    view.trails(G.mode==='play' && a.move ? tracks[a.move] : null, a ? a.age-a.pressed : 0)
   }
   function afterRender() {
     if (!G.shotWanted) return
@@ -360,13 +381,13 @@ export function createGame(o) {
     } catch (e) { G.shot = '' }
     if (G.mode === 'result') renderResult()
   }
-  function applyText() { renderBest(); if (G.mode === 'how') renderHow(); if (G.mode === 'result') renderResult() }
+  function applyText() { pad.translate(o.T()); renderBest(); if (G.mode === 'how') renderHow(); if (G.mode === 'result') renderResult() }
 
   toTitle()
   return {
-    G, view, step, frame, draw, afterRender, applyText, toTitle, startRun, startPractice, setPause, openHow,
-    get mode() { return G.mode }, holdBody: () => G.holdBody || G.paused, inputOn: () => G.mode === 'play' || G.mode === 'intro' || G.mode === 'practice',
-    spawn: (id, mirror = false, practice = false) => spawnGroup(PATTERNS.find(p => p.id === id), mirror, practice),
+    G, tracks, view, step, frame, draw, afterRender, applyText, toTitle, startRun, startPractice, setPause, openHow,
+    get mode() { return G.mode }, holdBody: () => G.holdBody || G.paused || !['practice','dying'].includes(G.mode), inputOn: () => G.mode === 'practice',
+    spawn: (id, mirror = false) => spawnGroup(PATTERNS.find(p => p.id === id), mirror, true),
     spawnPattern: (p, mirror = false, practice = true) => spawnGroup(p, mirror, practice),
     planNow,
     caps: () => capsNow,

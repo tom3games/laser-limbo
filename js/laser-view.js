@@ -1,6 +1,6 @@
 // レーザーの見た目（芯・光・予告の線・壁と床の照り返し・門と扉）。当たり判定は laser-core.js（見た目の光は判定にしない）
 import * as THREE from 'three'
-import { CW, CH, ZS, COLLIDERS, NC } from './laser-core.js?v=4'
+import { CW, CH, ZS, COLLIDERS } from './laser-core.js?v=4'
 
 function glowTex() {
   const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d')
@@ -20,6 +20,13 @@ export function buildLaserView(scene) {
   const coreM = new THREE.MeshBasicMaterial({ color: 0xfff0ec, fog: false, toneMapped: false })
   const glowM = new THREE.MeshBasicMaterial({ color: 0xff2a14, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false })
   const haloM = new THREE.MeshBasicMaterial({ color: 0xff1a0a, transparent: true, opacity: 0.13, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false })
+  const dash=document.createElement('canvas')
+  dash.width=512; dash.height=4
+  const pen=dash.getContext('2d')
+  pen.fillStyle='#ff3028'
+  for (let i=0;i<512;i+=32) pen.fillRect(i,0,20,4)
+  const dashes=new THREE.CanvasTexture(dash)
+  dashes.colorSpace=THREE.SRGBColorSpace
   const POOL = 6, lasers = []
   for (let i = 0; i < POOL; i++) {
     const g = new THREE.Group(); g.visible = false; add(g)
@@ -27,12 +34,16 @@ export function buildLaserView(scene) {
     core.renderOrder = glow.renderOrder = halo.renderOrder = 6; g.add(halo, glow, core)
     const ends = [0, 1].map(() => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: GT, color: 0xff5a40, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false })); s.renderOrder = 7; g.add(s); return s })
     // 予告: 門の位置に細く点滅する線＋壁・床に体まで続く赤い筋（どの高さ・位置を通るか）
-    // 4本目の線: 体のいる面（z=0）を横切る線。今の姿勢のどこを狙われたかが見える（2026-12-21 姿勢で決めるレーザー）
-    const warnG = new THREE.BufferGeometry(); warnG.setAttribute('position', new THREE.BufferAttribute(new Float32Array(8 * 3), 3))
+    const warnG = new THREE.BufferGeometry(); warnG.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6 * 3), 3))
     const warn = new THREE.LineSegments(warnG, new THREE.LineBasicMaterial({ color: 0xff3b2a, transparent: true, opacity: 0.5, depthWrite: false, fog: false, toneMapped: false })); warn.renderOrder = 5; warn.visible = false; add(warn)
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: ST, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }))
     floor.rotation.x = -Math.PI / 2; floor.renderOrder = 4; floor.visible = false; add(floor)
-    lasers.push({ g, core, glow, halo, ends, warn, floor })
+    // 体の面の予告は約2pxの点線。手前の部位で隠さず、芯が来る直前に消す。
+    const guide = new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({
+      map:dashes,transparent:true,side:THREE.DoubleSide,depthTest:false,depthWrite:false,toneMapped:false,fog:false,
+    }))
+    guide.renderOrder=8; guide.frustumCulled=false; add(guide)
+    lasers.push({ guide, g, core, glow, halo, ends, warn, floor })
   }
   // 照り返しの光は1つだけ（数を変えるとシェーダの作り直しで止まるので、常に置いて強さだけ変える）
   const light = add(new THREE.PointLight(0xff2a14, 0, 3.2, 1.6))
@@ -69,13 +80,20 @@ export function buildLaserView(scene) {
     let nearZ = 1e9, li = null
     for (let i = 0; i < POOL; i++) {
       const v = lasers[i], L = list[i]
+      v.guide.visible=!!L && (L.phase==='warn'||L.phase==='form'||(L.phase==='move' && L.z>1))
+      if (v.guide.visible) {
+        const [x,y,u,v2]=L.line
+        v.guide.position.set((x+u)/2,(y+v2)/2,0)
+        v.guide.rotation.z=Math.atan2(v2-y,u-x)
+        v.guide.scale.set(Math.hypot(u-x,v2-y),.018,1)
+      }
       if (!L) { v.g.visible = v.warn.visible = v.floor.visible = false; continue }
       const [x1, y1, x2, y2] = L.line
       // 予告の筋: 門→体（z=-0.6）まで、線の両端を壁・床・天井に沿って
       v.warn.visible = L.phase === 'warn' || L.phase === 'form'
       if (v.warn.visible) {
         const a = v.warn.geometry.attributes.position, z0 = ZS, z1 = -0.6
-        a.setXYZ(0, x1, y1, z0); a.setXYZ(1, x1, y1, z1); a.setXYZ(2, x2, y2, z0); a.setXYZ(3, x2, y2, z1); a.setXYZ(4, x1, y1, z0); a.setXYZ(5, x2, y2, z0); a.setXYZ(6, x1, y1, 0); a.setXYZ(7, x2, y2, 0)
+        a.setXYZ(0, x1, y1, z0); a.setXYZ(1, x1, y1, z1); a.setXYZ(2, x2, y2, z0); a.setXYZ(3, x2, y2, z1); a.setXYZ(4, x1, y1, z0); a.setXYZ(5, x2, y2, z0)
         a.needsUpdate = true; v.warn.material.opacity = L.phase === 'warn' ? 0.25 + 0.35 * (Math.sin(t * 18) > 0 ? 1 : 0.3) : 0.5
       }
       const shown = L.phase !== 'warn'
@@ -114,5 +132,34 @@ export function buildLaserView(scene) {
     spark.visible = !!p; if (p) { spark.position.copy(p); spark.scale.set(0.5, 0.5, 1) }
   }
   function hideHit() { hitMarks.forEach(m => { m.visible = false }); spark.visible = false }
-  return { update, setDoors, showHit, hideHit, gate, spark }
+  // 手首・足首が実際に通った直近8コマの軌跡だけを細い帯で描く。
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+  const ends=COLLIDERS.flatMap(({part},i)=>/^(hand|foot)/.test(part)?[i*6+3]:[])
+  const geo=new THREE.BufferGeometry()
+  const points=new THREE.BufferAttribute(new Float32Array(ends.length*9*6),3)
+  geo.setAttribute('position',points)
+  const ix=[]
+  for (let i=0;i<ends.length;i++) for(let j=0;j<8;j++) {
+    const p=i*18+j*2
+    ix.push(p,p+1,p+2,p+1,p+3,p+2)
+  }
+  geo.setIndex(ix)
+  const ribbons=add(new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:0x66deff,transparent:true,opacity:.46,side:THREE.DoubleSide,depthWrite:false,blending:THREE.AdditiveBlending})))
+  ribbons.frustumCulled=false
+  function trails(track,frame) {
+    ribbons.visible=!!track && !reduced.matches && frame>=5 && frame<track.length
+    if (!ribbons.visible) return
+    ends.forEach((k,i)=>{
+      for (let j=0;j<=8;j++) {
+        const c=track[Math.max(0,frame-j)].caps
+        const a=track[Math.max(0,frame-j-1)].caps
+        const dx=c[k]-a[k], dy=c[k+1]-a[k+1], d=Math.hypot(dx,dy)
+        const w=Math.min(.027,d*.4)*(1-j/8)/(d||1)
+        points.setXYZ(i*18+j*2,c[k]+dy*w,c[k+1]-dx*w,c[k+2])
+        points.setXYZ(i*18+j*2+1,c[k]-dy*w,c[k+1]+dx*w,c[k+2])
+      }
+    })
+    points.needsUpdate=true
+  }
+  return { trails, update, setDoors, showHit, hideHit, gate, spark }
 }

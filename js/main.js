@@ -1,11 +1,12 @@
-// 表示・カメラ・入力。姿勢は body.js の Body だけが決める（ここは読んで描くだけ）。ゲームの進行とレーザーは game.js
+// 表示・カメラ・入力。技とラボで共通の Body を読む。ゲームの進行とレーザーは game.js
 import * as THREE from 'three'
+import { frameAction } from './framing.js?v=1'
 import { Body, NODES, N, HANDLES, BOUNDS } from './body.js?v=6'
-import JA from './lang-ja.js?v=4'
+import JA from './lang-ja.js?v=5'
 import { buildRoom } from './room.js?v=1'
-import EN from './lang-en.js?v=4'
-import KO from './lang-ko.js?v=2'
-import { createGame } from './game.js?v=4'
+import EN from './lang-en.js?v=5'
+import KO from './lang-ko.js?v=3'
+import { createGame } from './game.js?v=5'
 
 const qs = new URLSearchParams(location.search)
 const store = { get(k) { try { return localStorage.getItem(k) } catch (e) { return null } }, set(k, v) { try { localStorage.setItem(k, v) } catch (e) {} } }
@@ -220,8 +221,29 @@ let camKey = CAMS[qs.get('cam')] ? qs.get('cam') : 'play'
 const LOOK = new THREE.Vector3(0, 1.02, 0)
 // 体が動ける範囲（腕を上げた時・横へ伸ばした時まで）の箱が、上の文字と下のボタンを避けて画面に収まる距離
 const FIT = []; for (const x of [-0.95, 0.95]) for (const y of [-0.02, 2.25]) for (const z of [-0.6, 0.6]) FIT.push(new THREE.Vector3(x, y, z))
-let VW = 1, VH = 1
+let VW = 1, VH = 1, framing=''
+const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+function actionCamera() {
+  const title=game.mode==='title', playing=!$('#pad').hidden
+  const type=title?'title':playing?'play':'other'
+  if (type!==framing) placeCamera()
+  if (!playing || reduced.matches) return
+  const r=game.G.action
+  const t=r?.move ? (r.age-r.pressed-35)/17 : 1
+  const zoom=1+.048*(1+Math.cos(Math.PI*Math.min(1,Math.abs(t))))/2
+  if (camera.zoom!==zoom) { camera.zoom=zoom; camera.updateProjectionMatrix() }
+}
 function placeCamera() {
+  camera.zoom=1
+  camera.clearViewOffset()
+  const title=game.mode==='title', playing=!$('#pad').hidden
+  framing=title?'title':playing?'play':'other'
+  if (title || playing) {
+    const top=$(title?'#tLead':'#topPlay').getBoundingClientRect().bottom
+    const bottom=$(title?'#tBest':'#pad').getBoundingClientRect().top
+    frameAction(camera,game.tracks,VW,VH,top,bottom,title)
+    return
+  }
   const c = CAMS[camKey], az = c.az * Math.PI / 180, el = c.el * Math.PI / 180
   const dir = new THREE.Vector3(Math.cos(el) * Math.sin(az), Math.sin(el), -Math.cos(el) * Math.cos(az))
   const topPx = 64, botPx = 80, yHi = 1 - 2 * topPx / VH, yLo = -1 + 2 * botPx / VH
@@ -238,11 +260,12 @@ function placeCamera() {
   $('#camName').textContent = T().camNames[camKey]
 }
 function resize() {
-  VW = innerWidth; VH = innerHeight
+  VW = canvas.clientWidth; VH = canvas.clientHeight
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, coarse ? 1.75 : 2)); renderer.setSize(VW, VH, false)
   camera.aspect = VW / VH; camera.updateProjectionMatrix(); placeCamera()
 }
 addEventListener('resize', resize)
+window.visualViewport?.addEventListener('resize', resize)
 
 // ---------------------------------------------------------------- 入力（Pointer Events・pointerId ごと: 指示書16〜18章）
 const ptrs = new Map()      // pointerId -> { id(部位), plane, off, depth, sx, sy, start, k }
@@ -340,6 +363,8 @@ const activeIds = new Set()
 let acc = 0, last = performance.now(), paused = false, simMs = 0, fps = 60, limitShown = 0
 function simStep() { const t0 = performance.now(); if (!game.holdBody()) body.step(STEP); game.step(STEP); simMs = simMs * 0.9 + (performance.now() - t0) * 0.1 }
 function draw() {
+  actionCamera()
+  comDot.visible=supL.visible=game.mode==='practice'
   syncRig()
   const camD = camera.position.distanceTo(LOOK)
   let gapMax = 0
@@ -385,7 +410,8 @@ function events() {
   body.events.length = 0; syncResetLabel()
 }
 function frame(now) {
-  const dt = Math.min(0.1, (now - last) / 1000); last = now; fps = fps * 0.95 + (1 / Math.max(dt, 1e-3)) * 0.05
+  if (VW!==canvas.clientWidth || VH!==canvas.clientHeight) resize()
+  const dt = Math.max(0,Math.min(0.1, (now - last) / 1000)); last = now; fps = fps * 0.95 + (1 / Math.max(dt, 1e-3)) * 0.05
   if (!paused && !game.G.paused) tick(dt)
   game.frame(dt)
   events()
@@ -397,6 +423,10 @@ document.addEventListener('visibilitychange', () => { last = performance.now(); 
 
 const game = createGame({ THREE, scene, body, room, renderer, canvas, store, T, releaseAll, toScreen, onInput(b) { inputOn = b; if (!b) releaseAll() } })
 resize(); applyText(); syncRig(); draw(); requestAnimationFrame(frame)
+if (window.ResizeObserver) {
+  const layout=new ResizeObserver(()=>requestAnimationFrame(placeCamera))
+  for (const id of ['#pad','#tLead','#tBest','.tsp']) layout.observe($(id))
+}
 { const l = $('#loading'); l.style.opacity = 0; l.style.pointerEvents = 'none'; setTimeout(() => { l.hidden = true }, 450) }
 
 // ---------------------------------------------------------------- 検査用の窓口

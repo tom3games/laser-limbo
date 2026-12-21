@@ -1,9 +1,9 @@
 // English text (kept out of game logic: brief ch.51)
 export default {
-  title: 'LASER LIMBO | Grab your body, dodge the lasers',
+  title: "LASER LIMBO | Tap a move to dodge",
   kicker: 'LASER DODGE SIMULATOR',
-  lead: ['Grab your body.', 'Dodge the incoming lasers.'],
-  start: 'Start Game', practice: 'Practice Mode', testLaser: 'Laser',
+  lead: ["Read the red lines. ", "Tap a move!"],
+  start: 'Start Game', practice: 'Pose Lab', testLaser: 'Laser',
   hint: 'Drag your body to move',
   hintSub: 'Grab anywhere: chest, hips, arms or legs',
   reset: 'Reset Pose', depth: 'Depth', depthOn: 'Move in depth', cam: 'View',
@@ -19,10 +19,12 @@ export default {
   needLine: cm => `${cm} cm more and you'd have made it.`,
   clearLine: n => [`All ${n} lasers dodged.`, ' The exit is open.'],
   share: (clear, n, line) => clear ? `I dodged all ${n} lasers in LASER LIMBO.` : `I dodged ${n} lasers in LASER LIMBO. ${line}`,
+  lastMove: move => 'Last move · ' + move,
+  moves: {"left": "Wall L", "limbo": "Limbo", "right": "Wall R", "flip": "Flip", "slide": "Slide", "split": "Split jump"},
   how: [
-    { h: 'CONTROLS', items: [['drag', 'Grab your body to move', 'Chest, hips, arms, legs. Not the head'], ['chain', 'Your body moves as one', 'Pull the chest back and the back arches. Lean and the feet brace']] },
-    { h: 'LASERS', items: [['gate', 'When the far gate glows, a laser is coming', 'The red line on the wall shows where it passes'], ['hit', 'Any touch ends the run', 'Some beams rise from the floor. Lying down gets you hit']] },
-    { h: 'TIPS', items: [['hold', 'Let go and the pose stays', 'Build a pose one part at a time'], ['rise', 'Falling is not the end', 'Tap Get Up to stand. On PC, hold Shift for depth']] },
+    { h: "READ THE BEAM", items: [["gate", "Watch the red dashes", "They show where the beam will pass."], ["limbo", "High beam? Lean back.", "Slide under waist-high beams."]] },
+    { h: "FIND A GAP", items: [["left", "Vertical beams? Kick off a wall.", "Jump to the side with more room."], ["flip", "Jump over low beams", "Flip in tight gaps. Split jump in wide ones."]] },
+    { h: "TIMING", items: [["timing", "Tap when white reaches green", "One tap per wave. Too soon and you land early."], ["hit", "One touch ends the run", "How many of the 48 beams can you dodge?"]] },
   ],
   next: 'Next', play: 'Start', close: 'Close',
 }

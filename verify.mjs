@@ -3,8 +3,11 @@ import './mute-auto.mjs'
 import { MUTE_LAUNCH, muteContext } from './mute.mjs'
 import { chromium, webkit } from 'playwright'
 import { spawn } from 'node:child_process'
-import { writeFileSync, mkdirSync } from 'node:fs'
+import { writeFileSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
 const ROOT = import.meta.dirname; mkdirSync(ROOT + '/shots', { recursive: true })
+for(const f of readdirSync(ROOT+'/js').filter(f=>f.endsWith('.js'))) {
+  if (/\(\?<([=!])/.test(readFileSync(ROOT+'/js/'+f,'utf8'))) throw Error('lookbehind '+f)
+}
 const PORT = +(process.env.VPORT || 8872)
 const server = spawn(process.execPath, ['server.mjs'], { cwd: ROOT, env: { ...process.env, PORT: String(PORT) } })
 await new Promise(r => setTimeout(r, 500))
@@ -309,42 +312,84 @@ async function suite2(name, browser) {
     const m = await p.evaluate(() => LL.game.mode)
     expect(same && rects[2][4] === 'スタート' && rects[0][3] === '1 / 3' && m === 'intro', { rects, m }); return rects.map(r => r[3] + ' ' + r[4])
   })
-  await t(P('P4 開始の演出: 照明→扉→警告灯→3・2・1→操作できる。最初のレーザーは予告から'), async () => {
-    const r = await p.evaluate(() => { const o = []; for (let i = 0; i < 4 * 60; i++) { LL.sim(1); if (i % 30 === 0) o.push([i / 60, LL.game.mode, +LL.renderer?.toneMappingExposure || 0, LL.room.alarm ? 1 : 0]) } return { o, mode: LL.game.mode, input: LL.inputOn, lasers: LL.game.G.lasers.map(L => L.phase), alarm: LL.room.alarm } })
-    expect(r.mode === 'play' && r.input && r.lasers[0] === 'warn', r); return { lasers: r.lasers }
-  })
-  await t(P('P4 予告→形成→移動。予告の秒・到達の秒がパターンどおり（速さだけで難しさを上げない）'), async () => {
-    const r = await p.evaluate(() => { const g = LL.game, G = g.G; g.startPractice(); G.holdBody = true; g.spawnPattern({ ...LL.game.G.run[0], warn: 1.35, app: 3.8, id: 'auto0', lasers: [{ k: 'h', y: 2.2 }] }, false, true); const L = G.lasers[0]; let tw = 0, tm = null, tArr = null; for (let i = 0; i < 9 * 60; i++) { LL.sim(1); if (L.phase === 'warn') tw += 1 / 60; if (L.phase === 'move' && tm == null) tm = i / 60; if (tm != null && tArr == null && L.z <= 0) tArr = i / 60 - tm; if (tArr != null) break } G.holdBody = false; const out = { id: L.grp.p.id, warn: +tw.toFixed(2), want: L.grp.p.warn, app: +(tArr ?? -1).toFixed(2), wantApp: L.grp.p.app, mode: G.mode }; LL.game.startRun(false); LL.sim(60 * 2.2); return out })
-    expect(Math.abs(r.warn - r.want) < 0.05 && Math.abs(r.app - r.wantApp) < 0.06, r); return r
-  })
-  await t(P('P4 立ったままなら最初のレーザー（頭の高さ）が頭に当たり、ゲームオーバー→結果'), async () => {
-    const r = await p.evaluate(() => { for (let i = 0; i < 12 * 60 && LL.game.mode !== 'result'; i++) LL.sim(1); LL.step(0); const G = LL.game.G; return { mode: G.mode, part: G.hit && G.hit.part, need: G.hit && +G.hit.need.toFixed(3), line: document.querySelector('#rLine').textContent, needTx: document.querySelector('#rNeed').textContent, head: document.querySelector('#rHead').textContent, shot: (document.querySelector('#rShot').src || '').slice(0, 22), best: localStorage.getItem('ll_best') } })
-    expect(r.mode === 'result' && r.part === 'head' && r.line === '頭が当たりました。' && r.needTx === `あと${Math.ceil(r.need * 100)}cmで回避できました。` && r.head === 'GAME OVER' && r.shot.startsWith('data:image/jpeg') && r.best, r); return r
-  })
-  await t(P('P8 結果画面: もう一回・X・家・言語。共有文に作者とタグ・当たった部位'), async () => {
-    const r = await p.evaluate(() => { let url = ''; const o = window.open; window.open = u => { url = u }; document.querySelector('#bShare').click(); window.open = o; return { url: decodeURIComponent(url), btns: ['#bRetry', '#bShare', '#bHome2', '#bLang2'].map(s => !!document.querySelector(s).offsetParent) } })
-    expect(r.btns.every(Boolean) && r.url.includes('作 @ktomo_dev\n#LaserLimbo') && r.url.includes('頭が当たりました') && r.url.includes('tom3games.com/play/laser-limbo/'), r); return r.url.split('text=')[1].slice(0, 80)
-  })
-  await t(P('P5 もう一回: 遊び方と長い演出を飛ばし、体・回避数・時間が初期に戻る'), async () => {
-    await p.tap('#bRetry')
-    const r = await p.evaluate(() => { const G = LL.game.G; const a = { mode: G.mode, intro: G.introLen, dodged: G.dodged, t: G.t, state: LL.body.state, how: !document.querySelector('#vHow').hidden }; for (let i = 0; i < 2 * 60; i++) LL.sim(1); a.after = G.mode; return a })
-    expect(r.mode === 'intro' && r.intro < 2.5 && r.dodged === 0 && r.t === 0 && r.state === 'stand' && !r.how && r.after === 'play', r); return r
-  })
-  await t(P('P5 一時停止: 止まっている間はレーザーも時間も進まない・再開で続く'), async () => {
+  await t(P('通常はドラッグ無効・一時停止中は時計も技も止まる'),async()=>{
+    await p.evaluate(()=>LL.step(220))
+    const ok=await p.evaluate(()=>!LL.inputOn && LL.game.mode==='play' && !document.querySelector('#pad').hidden && document.querySelector('#botBar').hidden)
+    expect(ok,'play')
     await p.tap('#bPause')
-    const r = await p.evaluate(() => { const G = LL.game.G, z0 = G.lasers.map(L => L.z + L.phase), t0 = G.t; LL.step(120); const same = G.lasers.map(L => L.z + L.phase).join() === z0.join() && G.t === t0; return { paused: G.paused, same, view: !document.querySelector('#vPause').hidden } })
-    await p.tap('#bResume'); const t1 = await p.evaluate(() => { const t0 = LL.game.G.t; LL.step(30); return +(LL.game.G.t - t0).toFixed(2) })
-    expect(r.paused && r.same && r.view && t1 === 0.5, { r, t1 }); return { t1 }
+    expect(await p.evaluate(()=>{
+      const a=LL.game.G.action,t=a.age
+      LL.step(120)
+      return LL.game.G.paused && a.age===t && !a.move
+    }),'pause')
+    await p.tap('#bResume')
   })
-  await t(P('P5 回避成功とクリア: しゃがんで保持→頭の高さのレーザーが通過→回避数1・クリア・ベスト更新'), async () => {
-    const r = await p.evaluate(async () => {
-      const { PATTERNS } = await import('./js/laser-core.js?v=4'); const g = LL.game, G = g.G
-      g.startRun(false); G.run = [{ p: PATTERNS.find(x => x.id === 'head-high'), mirror: false }]; G.total = 1
-      H.pull('hips', [0, -0.42, 0.05], 100)
-      for (let i = 0; i < 20 * 60 && G.mode !== 'result'; i++) LL.sim(1)
-      return { mode: G.mode, dodged: G.dodged, clear: G.result && G.result.clear, head: document.querySelector('#rHead').textContent, best: JSON.parse(localStorage.getItem('ll_best')), newBest: document.querySelector('#rNew').textContent, hits: G.stats.hits }
+  await t(P('本物のタッチで反り避け→1本通過→次の組で被弾・吹き飛び・結果・自己ベスト'),async()=>{
+    await p.evaluate(()=>{
+      window.realTouch=false
+      document.querySelector('#pad').addEventListener('pointerdown',e=>{
+        window.realTouch=e.isTrusted && e.pointerType==='touch'
+      },true)
+      const r=LL.game.G.action
+      LL.step(r.wave.aim-r.age)
     })
-    expect(r.mode === 'result' && r.dodged === 1 && r.clear && r.head === 'CLEAR' && r.best.c, r); return r
+    await p.tap('[data-move="limbo"]')
+    const hit=await p.evaluate(()=>{
+      const g=LL.game.G,a=g.action
+      LL.step(35)
+      const pose=LL.body.wp[LL.N.head].y, zoom=LL.camera.zoom, reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
+      for(let i=0;i<500 && g.mode==='play';i++) LL.sim(1)
+      LL.step(0)
+      return {touch:window.realTouch,pose,zoom,reduced,d:g.dodged,mode:g.mode,part:g.hit?.part,shot:g.shot.length}
+    })
+    expect(hit.touch && hit.pose<1 && (hit.reduced ? hit.zoom===1 : hit.zoom>1) && hit.d===1 && hit.part && hit.mode==='dying' && hit.shot>100,hit)
+    const result=await p.evaluate(()=>{
+      LL.step(34)
+      const air=LL.body.state==='air' && LL.body.T.z<-.5
+      LL.step(90)
+      const $=s=>document.querySelector(s)
+      return {air,mode:LL.game.mode,state:LL.body.state,score:$('#rDodge').textContent,best:$('#rBest').textContent,rec:JSON.parse(localStorage.getItem('ll_action_best')),shot:!$('#rShot').hidden}
+    })
+    expect(result.air && result.mode==='result' && result.state==='down' && result.score==='1/48' && result.best==='1' && result.rec.d===1 && result.shot,result)
+    return hit
+  })
+  await t(P('リトライ・早押しで被弾・記録を保持'),async()=>{
+    await p.tap('#bRetry')
+    const ok=await p.evaluate(()=>{LL.step(120);return LL.game.mode==='play' && LL.game.G.action.age<10})
+    expect(ok,'retry')
+    await p.tap('[data-move="limbo"]')
+    expect(await p.evaluate(()=>{
+      const id=LL.game.G.action.move
+      LL.step(320)
+      return id==='limbo' && LL.game.mode==='result' && !LL.game.G.dodged && LL.game.G.best.d===1
+    }),'early')
+  })
+  await t(P('全24組の技をタッチで選んでクリア・全6技・48本'),async()=>{
+    await p.tap('#bRetry')
+    const seen=new Set()
+    for(let i=1;i<=24;i++){
+      const id=await p.evaluate(index=>{
+        const a=LL.game.G.action
+        for(let j=0;j<500 && (!a.wave||a.index<index) && !a.hit;j++) LL.sim(1)
+        if(a.hit || !a.wave || a.index!==index) throw Error('wave '+index)
+        LL.step(a.wave.aim-a.age)
+        return a.wave.id
+      },i)
+      await p.tap('[data-move="'+id+'"]')
+      expect(await p.evaluate(id=>LL.game.G.action.move===id,id),id)
+      if(!seen.has(id)) {
+        await p.evaluate(()=>LL.step(35))
+        await p.screenshot({path:ROOT+'/shots/action-'+name+'-'+id+'.png'})
+        seen.add(id)
+      }
+    }
+    const r=await p.evaluate(()=>{
+      LL.step(300)
+      const g=LL.game.G
+      return {clear:g.result?.clear,score:g.dodged,best:g.best.d,mode:g.mode,head:document.querySelector('#rHead').textContent}
+    })
+    expect(seen.size===6 && r.clear && r.score===48 && r.best===48 && r.mode==='result' && r.head==='CLEAR',r)
+    return r
   })
   await t(P('P4 当たり判定: 止めた体に 600 本（種類・位置・速さ 2〜25m/s をばらばらに）→ 断面の計算と全部一致（すり抜け・誤判定 0）'), async () => {
     const r = await p.evaluate(async () => {
@@ -410,19 +455,6 @@ async function suite2(name, browser) {
     expect(r.every(x => x !== 'miss') && new Set(r.map(x => x.split('@')[0])).size === 1, r); return r
   })
   // 姿勢で決めるレーザー（2026-12-21 本人「ユーザーの姿勢とかで決めて欲しい。動かないと避けれないってのを連続させたい」）
-  await t(P('姿勢で決める: 予告の瞬間の姿勢を狙う（しゃがんで保持→その姿勢に当たる線）・逃げ道あり'), async () => {
-    const r = await p.evaluate(async () => {
-      const C = await import('./js/laser-core.js?v=4'); const g = LL.game, G = g.G
-      g.startRun(false); LL.sim(60 * 1.95); G.nextAt = 99 // 演出の終わり。1本目を止めておく
-      H.pull('hips', [0, -0.42, 0.05], 100, true); G.nextAt = G.t; const cy = +LL.body.T.y.toFixed(2) // 腰を下げて持ったまま → この姿勢で1本目を決めさせる
-      const caps0 = Float64Array.from(g.caps())
-      for (let i = 0; i < 60 * 3 && !G.groups.length; i++) LL.sim(1)
-      const g1 = G.groups[0], hit1 = C.hitInfo(g.caps(), g1.p.lasers), stand1 = C.hitInfo(C.REF.find(q => q.id === 'stand').caps[0], g1.p.lasers)
-      H.pull('hips', [0, 0.42, -0.05], 30); g.toTitle()
-      return { kind: g1.p.lasers.map(x => x.k).join(''), hitNow: hit1.hit, need: +hit1.need.toFixed(3), parts: hit1.parts, esc: g1.p.escapes.length, crouchY: cy, standHit: stand1.hit, warn: g1.p.warn, app: g1.p.app, mode: G.mode }
-    })
-    expect(r.hitNow && r.need >= 0.04 && r.esc >= 1 && r.crouchY < 0.85, r); return r
-  })
   await t(P('姿勢で決める: 代表姿勢の全部の形 × 難しさ 0/0.5/1 × 1〜3本 → 止まったままなら必ず当たる・逃げ道0の配置 0 件・決められない 0 件'), async () => {
     const r = await p.evaluate(async () => {
       const C = await import('./js/laser-core.js?v=4'); let s = 3; const rand = () => (s = (s * 16807) % 2147483647) / 2147483647
@@ -438,16 +470,6 @@ async function suite2(name, browser) {
     })
     expect(r.plans > 250 && r.still === 0 && r.noEsc === 0 && r.none === 0, r); return r
   })
-  await t(P('姿勢で決める: 何もしないと1本目で当たる（10秒以内）・難しさで予告と接近が縮み本数が増える'), async () => {
-    const r = await p.evaluate(async () => {
-      const C = await import('./js/laser-core.js?v=4'); const g = LL.game, G = g.G; g.startRun(false)
-      for (let i = 0; i < 60 * 15 && G.mode === 'play' || i < 60 * 2.5; i++) LL.sim(1)
-      const out = { mode: G.mode, dodged: G.dodged, t: +G.t.toFixed(1), d0: C.diffAt(0), d1: C.diffAt(1) }
-      const run = C.makeAutoRun(); out.n0 = run.slice(0, 7).reduce((a, x) => a + x.n, 0) / 7; out.n1 = run.slice(-6).reduce((a, x) => a + x.n, 0) / 6
-      g.toTitle(); return out
-    })
-    expect(r.dodged === 0 && r.t < 10 && r.mode !== 'play' && r.d1.warn < r.d0.warn && r.d1.app < r.d0.app && r.d1.lead > r.d0.lead && r.n1 > r.n0 && r.d1.warn >= 0.8 && r.d1.app >= 1.5, r); return { t: r.t, warn: [r.d0.warn, r.d1.warn], app: [r.d0.app, r.d1.app], n: [r.n0, +r.n1.toFixed(1)] }
-  })
   await t(P('P3 残り: 起き上がり中は「転んだ！」を出したままにしない'), async () => {
     const r = await p.evaluate(() => { LL.game.startPractice(); LL.body.startFall(0, -0.4); LL.step(2); const shown = document.querySelector('#toast').classList.contains('show'); for (let i = 0; i < 120 && LL.body.state !== 'down'; i++) LL.sim(1); document.querySelector('#bReset').click(); LL.step(3); return { shown, rising: LL.body.state, after: document.querySelector('#toast').classList.contains('show') } })
     expect(r.shown && r.rising === 'rise' && !r.after, r); return r
@@ -458,39 +480,89 @@ async function suite2(name, browser) {
   })
   await t(P('P8 音: 鳴らす操作の後も実際は無音（検査）・効果音を呼んだ回数'), async () => {
     const r = await p.evaluate(() => ({ ok: window.__muteOk ? window.__muteOk() : null, played: typeof Snd !== 'undefined' ? Object.keys(Snd.played).length : -1 }))
-    expect(r.ok !== false && r.played >= 5, r); return r
+    expect(r.ok === true && r.played >= 5, r); return r
   })
   await t(P('コンソールエラー 0'), async () => { expect(p.errs.length === 0, p.errs.slice(0, 3).join('|')); return true })
   await p.context().close()
 
-  // 画面の大きさ: 一画面に収まる・はみ出さない・押せる物が重ならない（スマホ縦 3サイズ＋背の低い画面）
-  for (const [w, h] of [[390, 844], [360, 640], [430, 932], [375, 553]]) {
-    p = await open(browser, { title: true, touch: true, ctx: { viewport: { width: w, height: h } } })
-    await t(P(`P6 ${w}x${h}: タイトル・遊び方・遊ぶ・結果が一画面・押す物が画面内で重ならない`), async () => {
-      const shot = async n => { if (w === 390 || w === 360) await p.screenshot({ path: `${ROOT}/shots/v-${name}-${n}-${w}.png` }) }
-      const measure = sel => p.evaluate(sel => { const vis = e => e && e.offsetParent !== null && getComputedStyle(e).visibility !== 'hidden'; const els = [...document.querySelectorAll(sel)].filter(vis).map(e => { const r = e.getBoundingClientRect(); return { id: e.id || e.className, tag: e.tagName, x: r.x, y: r.y, w: r.width, h: r.height } }); const out = els.filter(r => r.x < -1 || r.y < -1 || r.x + r.w > innerWidth + 1 || r.y + r.h > innerHeight + 1).map(r => r.id); let ov = []; for (let i = 0; i < els.length; i++) for (let j = i + 1; j < els.length; j++) { const a = els[i], b = els[j]; if (a.x < b.x + b.w - 1 && b.x < a.x + a.w - 1 && a.y < b.y + b.h - 1 && b.y < a.y + a.h - 1) ov.push(a.id + '/' + b.id) } return { out, ov, sh: document.documentElement.scrollHeight <= innerHeight, small: els.filter(r => r.tag === 'BUTTON' && r.h < 40).map(r => r.id) } }, sel)
-      const res = {}
-      res.title = await measure('#vTitle button, #vTitle .logo, #vTitle .lead'); await shot('title')
-      await p.tap('#bStart'); res.how = await measure('#vHow button, #vHow .card'); await shot('how')
-      for (let i = 0; i < 3; i++) await p.tap('#bHowNext')
-      await p.evaluate(() => { LL.step(60 * 6) }); res.play = await measure('.ui button:not([hidden]), .stat'); await shot('play')
-      await p.evaluate(() => { for (let i = 0; i < 12 * 60 && LL.game.mode !== 'result'; i++) LL.sim(1) })
-      await p.evaluate(() => new Promise(r => setTimeout(r, 300)))
-      res.result = await measure('#vResult button, #rShot, #rHead, #rLine, .rgrid, #tmSupport'); await shot('result')
-      const bad = Object.entries(res).filter(([, v]) => v.out.length || v.ov.length || !v.sh || v.small.length)
-      expect(bad.length === 0, bad); return 'ok'
+  for (const [width,height] of [[360,640],[390,844],[430,932]]) for (const lang of ['ja','en','ko']) {
+    await t(P(lang+' '+width+'x'+height+' 全画面・3ページ・タッチ・無音・エラー0'),async()=>{
+      const page=await open(browser,{title:true,touch:true,q:'?lang='+lang,ctx:{viewport:{width,height}}})
+      try {
+        async function inspect(mode,selectors) {
+          const issues=await page.evaluate(({mode,selectors,lang})=>{
+            LL.step(0)
+            const bad=[]
+            if((mode==='pause' ? !LL.game.G.paused : LL.game.mode!==mode) || LL.lang()!==lang) bad.push(LL.game.mode+'/'+LL.lang())
+            if(document.documentElement.scrollHeight>innerHeight || document.documentElement.scrollWidth>innerWidth) bad.push('scroll')
+            const list=[]
+            for(const el of document.querySelectorAll(selectors)){
+              const r=el.getBoundingClientRect(), id=el.id||el.dataset.move||el.className
+              if(!r.width||!r.height) continue
+              if(r.top<-.5||r.left<-.5||r.bottom>innerHeight+.5||r.right>innerWidth+.5||el.scrollWidth>el.clientWidth+1||(el.tagName==='BUTTON' && el.scrollHeight>el.clientHeight+1)) bad.push('overflow '+id)
+              if(el.tagName==='BUTTON' && (r.height<39.5||r.width<39.5)) bad.push('small '+id)
+              if(/undefined/.test(el.textContent)) bad.push('text '+id)
+              for(const [label,b] of list) if(Math.min(b.right,r.right)-Math.max(b.left,r.left)>1 && Math.min(b.bottom,r.bottom)-Math.max(b.top,r.top)>1) bad.push(label+'/'+id)
+              list.push([id,r])
+            }
+            if(!list.length) bad.push('empty')
+            if(mode==='play'||mode==='title'){
+              const top=document.querySelector(mode==='play'?'#topPlay':'#tLead').getBoundingClientRect().bottom
+              const bottom=document.querySelector(mode==='play'?'#pad':'#tBest').getBoundingClientRect().top
+              if(LL.body.wp.some(p=>{
+                const {x,y}=LL.screenOf(p.toArray())
+                return x<0||x>innerWidth||y<top||y>bottom
+              })) bad.push('body')
+            }
+            if(mode==='play'){
+              const buttons=[...document.querySelectorAll('#pad button')]
+              if(buttons.length!==6 || buttons.some(b=>!b.querySelector('svg') || b.textContent!==LL.texts[lang].moves[b.dataset.move])) bad.push('moves')
+            }
+            return bad
+          },{mode,selectors,lang})
+          expect(!issues.length,[mode,issues])
+        }
+        await inspect('title','#vTitle button,.logo,.lead,.kicker')
+        await page.tap('#bStart')
+        let y
+        for(let i=0;i<3;i++) {
+          await inspect('how','#vHow button,.card,#hPg')
+          const rect=await page.locator('#bHowNext').boundingBox()
+          if(i) expect(Math.abs(rect.y-y)<1,'next button moved')
+          y=rect.y
+          await page.tap('#bHowNext')
+        }
+        await inspect('intro','#topPlay button,.stat,.moves button,.rail')
+        await page.evaluate(()=>LL.step(220))
+        await inspect('play','#topPlay button,.stat,.moves button,.rail')
+        await page.tap('#bPause')
+        await inspect('pause','#vPause p,#vPause button')
+        await page.tap('#bResume')
+        await page.evaluate(()=>{const a=LL.game.G.action;LL.step(a.wave.aim-a.age)})
+        await page.tap('[data-move="flip"]')
+        await page.evaluate(()=>LL.step(36))
+        expect(await page.evaluate(()=>LL.game.G.action.move==='flip'),'touch')
+        await page.evaluate(()=>LL.step(140))
+        await page.locator('#rShot').evaluate(el=>el.decode())
+        await inspect('result','#vResult button,#rHead,#rLine,#rNeed,#rShot,.rgrid,#rNew,#tmSupport,#tmHome')
+        expect(await page.evaluate(()=>window.__muteOk() && LL.game.G.result.rec.d===0 && LL.game.G.hit?.part && document.querySelector('#rNeed').textContent.includes(LL.texts[LL.lang()].moves.flip)),'mute/hit')
+        await page.tap('#bHome2')
+        await page.tap('#bPractice')
+        await inspect('practice','#topPractice button,#botBar button,.ttl')
+        expect(!page.errs.length,page.errs)
+      } finally { await page.context().close() }
     })
-    await p.context().close()
   }
 }
-
-const cr = await chromium.launch({ ...MUTE_LAUNCH, args: [...MUTE_LAUNCH.args, ...GL] })
-if (!process.env.ONLY2) await suite('chromium', cr)
-await suite2('chromium', cr); await cr.close()
-const wk = await webkit.launch(MUTE_LAUNCH)
-if (!process.env.ONLY2) await suite('webkit', wk)
-await suite2('webkit', wk); await wk.close()
-server.kill()
+try {
+  for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
+    const browser=await engine.launch(name==='chromium'?{args:[...MUTE_LAUNCH.args,...GL]}:MUTE_LAUNCH)
+    try {
+      if(!process.env.ONLY2) await suite(name,browser)
+      await suite2(name,browser)
+    } finally { await browser.close() }
+  }
+} finally { server.kill() }
 const txt = results.join('\n') + `\n\n${pass} ok / ${fail} fail\n` + (info.cams ? '\nカメラ5案（390x844）:\n' + Object.entries(info.cams).map(([k, v]) => k.padEnd(14) + JSON.stringify(v)).join('\n') + '\n' : '')
 console.log(txt); writeFileSync(ROOT + '/shots/verify-result.txt', txt + '\nDONE ' + new Date().toISOString() + '\n')
 process.exit(fail ? 1 : 0)

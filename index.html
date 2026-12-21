@@ -2,14 +2,15 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <script id="ghMove">if(location.hostname==='tom3games.github.io'){location.replace('https://tom3games.com/play/laser-limbo/'+location.search+location.hash)}</script>
 <link rel="canonical" href="https://tom3games.com/play/laser-limbo/">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>LASER LIMBO｜体をつかんでレーザーをよける</title>
-<meta name="description" content="研究施設の通路に迫るレーザーを、人の体を直接つかんでよける3Dのレーザー回避シミュレーター。頭を引けば背中が反り、腕が前に出る。">
+<title>LASER LIMBO｜技をタップしてレーザーをよける</title>
+<meta name="description" content="反り避け、壁蹴り、前宙。研究施設の通路に迫るレーザーを、6つの技でよける3Dアクションゲーム。">
 <meta property="og:type" content="website">
 <meta property="og:title" content="LASER LIMBO">
-<meta property="og:description" content="体をつかんで、迫るレーザーをよけろ。頭を引けば背中が反り、腕が出る。その腕に当たる。">
+<meta property="og:description" content="赤い線を読んで、技をタップ。6つの技で全48本をよけろ！">
 <meta property="og:image" content="https://tom3games.com/play/laser-limbo/og.png?v=1">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -120,6 +121,27 @@ body:has(.view:not([hidden])) #c{pointer-events:none}
 #ldTx{font:700 13px var(--got);color:var(--muted);letter-spacing:.08em;text-align:center;padding:0 20px}
 #ldBar{width:160px;height:3px;background:#222831;border-radius:2px;overflow:hidden}
 #ldBar i{display:block;height:100%;width:0;background:#ff3b30;transition:width .2s}
+#pad{position:absolute;bottom:calc(var(--bot) + 10px);left:50%;transform:translateX(-50%);width:min(96%,430px);padding:11px 8px 8px;border-radius:17px;background:linear-gradient(#1e2b38ed,#0a1019fa);box-shadow:0 5px 20px #0008,inset 0 1px #b9dbff50}
+.moves{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.moves button{position:relative;height:62px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:1px;background:linear-gradient(155deg,#36485a,#1c2837);box-shadow:inset 0 1px #b4d4ed60,0 2px #030910;border-radius:10px;height:clamp(56px,8.7svh,76px);font:800 12px/1.2 var(--got);touch-action:none}
+.moves svg{width:100%;height:39px;height:clamp(35px,5.7svh,48px)}
+.moves button:disabled{opacity:.55}
+.moves button.picked{background:#12594c;box-shadow:inset 0 0 0 2px #61ffd2,0 0 16px #33e7bd55;opacity:1}
+.moves .demo::after{content:"";position:absolute;right:8px;top:8px;border:2px solid white;background:#fff6;width:18px;height:18px;border-radius:50%;animation:tap .5s ease-out infinite}
+@keyframes tap{0%{transform:scale(1.4)}55%{transform:scale(.7)}100%{opacity:0}}
+.rail{height:10px;margin:0 8px 12px;position:relative;background:#050a10;border-radius:4px;box-shadow:0 1px #ffffff30}
+.zone,.marker{position:absolute;display:block;border-radius:2px}
+.zone{inset:0 auto 0 0;background:repeating-linear-gradient(120deg,#22cb93 0 5px,#1ab780 5px 9px)}
+.marker{top:-4px;height:18px;width:4px;margin-left:-2px;background:white;box-shadow:0 0 5px #fff}
+.go .zone{background:#51ffba;box-shadow:0 0 12px #41ffc6}
+.go .moves button{box-shadow:inset 0 0 0 1.5px #65ffce,0 2px #030910}
+.waiting .rail{opacity:.35}
+.waiting .marker,.waiting .zone{visibility:hidden}
+#botBar{gap:5px;padding:0 6px}
+#botBar .big{font-size:12px;padding:0 9px;gap:4px}
+#botBar .big svg{width:16px}
+@media(max-height:700px){.logo{font-size:38px}.wrap{gap:7px}#rShot{max-height:24svh}#vResult .wrap{gap:5px}.item{padding:6px 0}}
+@media(prefers-reduced-motion:reduce){.moves .demo::after{animation:none}}
 </style>
 <script>window.__jsUp=false;setTimeout(function(){if(!window.__jsUp){var d=document.getElementById('ldTx');if(d)d.textContent='読み込みに失敗しました。再読み込みしてください / Failed to load. Please reload.'}},12000)</script>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
@@ -145,6 +167,10 @@ body:has(.view:not([hidden])) #c{pointer-events:none}
   <div id="toast"></div>
   <div id="count"></div>
   <div id="finger"></div>
+  <div id="pad" hidden>
+    <div class="rail"><i class="zone"></i><i class="marker"></i></div>
+    <div class="moves"></div>
+  </div>
   <div class="bot" id="botBar" hidden>
     <button class="big" id="bLaser" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M2 12h20"/><circle cx="4" cy="12" r="2" fill="currentColor"/></svg><span data-t="testLaser"></span></button>
     <button class="big" id="bDepth" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16l8 4 8-4"/><path d="M12 4v16"/><path d="M8.5 7.5L12 4l3.5 3.5"/></svg><span data-t="depth"></span></button>
@@ -197,6 +223,6 @@ body:has(.view:not([hidden])) #c{pointer-events:none}
 
 <script src="sfx.js?v=1"></script>
 <script src="support.js?v=1" data-ja="缶コーヒー" data-en="a can of coffee" data-ko="캔커피" defer></script>
-<script type="module" src="./js/main.js?v=9"></script>
+<script type="module" src="./js/main.js?v=10"></script>
 </body>
 </html>
