@@ -1,7 +1,7 @@
 // ゲームの進行（タイトル→遊び方→開始の演出→レーザー→結果）・当たり判定の実行・音・画面。
 // 体の姿勢は body.js だけが決める。ここは体を読んで、レーザーを動かし、当たったかを数える（指示書44章の 9〜11）
-import { ZS, Z_END, NEAR, NC, COLLIDERS, LASER_R, capsulesOf, segSeg, lastST, lineAt, PATTERNS, needToClear, planGroup, diffAt, makeAutoRun, standDev, STAND_TOL, RESET_COST } from './laser-core.js?v=3'
-import { buildLaserView } from './laser-view.js?v=3'
+import { ZS, Z_END, NEAR, NC, COLLIDERS, LASER_R, capsulesOf, segSeg, lastST, lineAt, PATTERNS, needToClear, planGroup, diffAt, makeAutoRun, standDev, STAND_TOL, RESET_COST } from './laser-core.js?v=4'
+import { buildLaserView } from './laser-view.js?v=4'
 
 const $ = s => document.querySelector(s)
 const S = () => (typeof Snd !== 'undefined' ? Snd : null)

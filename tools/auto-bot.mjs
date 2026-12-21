@@ -21,8 +21,8 @@ await p.evaluate(() => LL.pause(true))
 
 async function run(kind, seed) {
   return p.evaluate(async ([kind, seed, ALWAYS]) => {
-    const { REF_POSES } = await import('./js/ref-poses.js?v=1')
-    const REF = Object.fromEntries(REF_POSES.map(q => [q.id, q])), C = await import('./js/laser-core.js?v=3')
+    const { REF_POSES } = await import('./js/ref-poses.js?v=2')
+    const REF = Object.fromEntries(REF_POSES.map(q => [q.id, q])), C = await import('./js/laser-core.js?v=4')
     let s = seed; Math.random = () => (s = (s * 16807) % 2147483647) / 2147483647
     const g = LL.game, G = g.G, b = LL.body, V = LL.THREE.Vector3, dt = 1 / 60
     g.startRun(false)

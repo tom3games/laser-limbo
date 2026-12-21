@@ -215,6 +215,8 @@ function closestIn(poly, x, z) {
 }
 
 // ---------------------------------------------------------------- 本体
+const RESET_SLIDE = 0.5 // 姿勢リセットで足が立ち位置へ戻る速さ m/s
+
 export class Body {
   constructor() {
     const n = this.n = NODES.length
@@ -753,10 +755,20 @@ export class Body {
     }
     // 姿勢リセット: ずれた足を1本ずつ踏み直す
     if (this.resetSteps && this.resetSteps.length) {
-      const f = this.resetSteps[0], other = this.feet[f === this.feet[0] ? 1 : 0]
-      if (this.resetStepping) { if (f.planted) { this.resetSteps.shift(); this.resetStepping = false } }
-      else if (other.planted) { f.planted = false; f.step = { goal: new V(f.side * 0.122, ANKLE_Y, 0), t: 0, auto: true }; this.tasks.delete(f.side > 0 ? 'footR' : 'footL'); this.resetStepping = true }
-      else this.resetSteps.shift()
+      // 姿勢リセット: 両足を立ち位置へ滑らせて戻す（踏み出し直しだと体が追いつく前に足が届かず、真ん中へ戻りきらなかった。2026-12-21）
+      const air = this.feet.find(f => !f.planted), other0 = air && this.feet[air === this.feet[0] ? 1 : 0]
+      if (air) { // 上げている足は、まず立ち位置へ踏み直す（もう片方が着いている時だけ）
+        if (!air.step && other0.planted) { air.step = { goal: new V(air.side * 0.122, ANKLE_Y, 0), t: 0, auto: true }; this.tasks.delete(air.side > 0 ? 'footR' : 'footL') }
+        else if (!air.step && !other0.planted) this.resetSteps = null
+      }
+      else if (this.feet.every(f => f.planted)) {
+        let left = 0
+        for (const f of this.feet) {
+          const gx = f.side * 0.122, dx = gx - f.A.x, dz = -f.A.z, d = Math.hypot(dx, dz)
+          if (d > 0.004) { const m = Math.min(d, RESET_SLIDE * dt); f.A.x += dx / d * m; f.A.z += dz / d * m; f.toe.set(f.A.x - Math.sin(f.yaw) * 0.15, SOLE, f.A.z - Math.cos(f.yaw) * 0.15); left++ }
+        }
+        if (!left) this.resetSteps = null
+      }
     }
   }
 

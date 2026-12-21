@@ -1,6 +1,6 @@
 // レーザーの見た目（芯・光・予告の線・壁と床の照り返し・門と扉）。当たり判定は laser-core.js（見た目の光は判定にしない）
 import * as THREE from 'three'
-import { CW, CH, ZS, COLLIDERS, NC } from './laser-core.js?v=3'
+import { CW, CH, ZS, COLLIDERS, NC } from './laser-core.js?v=4'
 
 function glowTex() {
   const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d')

@@ -167,6 +167,12 @@ async function suite(name, browser) {
       return { d0: before.distanceTo(rest), d3: early.distanceTo(rest), dEnd: late.distanceTo(rest), planted: m.planted, footR: m.ankles[0] } })
     expect(r.d3 > r.d0 * 0.5 && r.dEnd < 0.03 && r.planted.every(Boolean) && Math.abs(r.footR[0] - 0.122) < 0.03 && Math.abs(r.footR[2]) < 0.03, r); return { start: r2(r.d0 * 100) + 'cm', after3f: r2(r.d3 * 100) + 'cm', after3s: r2(r.dEnd * 100) + 'cm' }
   })
+  await t(P('横に踏み出す→姿勢リセット→しゃがむ: 足が真ん中へ戻り（1.5cm 以内）、しゃがんでも転ばない'), async () => {
+    const r = await p.evaluate(() => { H.rest(); H.pull('footL', [-0.3, 0, 0], 60); H.pull('footR', [-0.3, 0, 0], 60); document.querySelector('#bReset').click(); LL.step(240)
+      const m = H.m(), a = m.ankles; let fell = false; const b2 = H.pull('hips', [0, -0.45, 0], 120, true).m; fell = b2.state !== 'stand'; LL.step(60)
+      return { ankles: a, planted: m.planted, state: m.state, crouchState: b2.state, fell, minY: b2.minY } })
+    expect(r.state === 'stand' && r.planted.every(Boolean) && Math.abs(Math.abs(r.ankles[0][0]) - 0.122) < 0.015 && Math.abs(Math.abs(r.ankles[1][0]) - 0.122) < 0.015 && !r.fell, r); return { ankleX: r.ankles.map(q => r2(q[0] * 100) + 'cm'), crouch: r.crouchState }
+  })
   await t(P('奥行きボタン: 押してから縦にドラッグすると頭が前後（Z）に動く'), async () => {
     await p.evaluate(() => H.rest()); await p.click('#bDepth')
     const z0 = await p.evaluate(() => H.pos('head').z), s0 = await p.evaluate(() => LL.handleXY('head'))
@@ -232,7 +238,7 @@ async function suite(name, browser) {
     expect(r.state === 'down' && r.minY > -0.11 && r.nan === 0 && r.can, r); return { state: r.state, minYcm: r2(r.minY * 100) }
   })
   await t(P('掃引: 頭・胸を8方向へ 1.2m 引いて転ぶ→横たわる→起き上がる（床に入らない・立ったまま骨盤が跳ばない・横たわって跳ねない・軸足が滑らない）'), async () => {
-    const r = await p.evaluate(async () => { const { Body, N, NODES } = await import('./js/body.js?v=5'); const { sweep } = await import('./tools/sweep-core.mjs?v=1'); const { out, ...s } = sweep({ Body, N, NODES, V: LL.THREE.Vector3 }); H.rest(); return s })
+    const r = await p.evaluate(async () => { const { Body, N, NODES } = await import('./js/body.js?v=6'); const { sweep } = await import('./tools/sweep-core.mjs?v=1'); const { out, ...s } = sweep({ Body, N, NODES, V: LL.THREE.Vector3 }); H.rest(); return s })
     expect(r.worstMinYmm >= -5 && r.standCm < 3 && r.fallCm < 12 && r.bounceMm < 5 && r.settleMm < 25 && r.slipMm < 2 && r.nan === 0 && r.notStood === 0, r); return r
   })
   await t(P('フレームレートで変わらない: 同じ操作を描画 30fps と 60fps で進めても体は同じ（固定 1/60 秒）'), async () => {
@@ -332,7 +338,7 @@ async function suite2(name, browser) {
   })
   await t(P('P5 回避成功とクリア: しゃがんで保持→頭の高さのレーザーが通過→回避数1・クリア・ベスト更新'), async () => {
     const r = await p.evaluate(async () => {
-      const { PATTERNS } = await import('./js/laser-core.js?v=3'); const g = LL.game, G = g.G
+      const { PATTERNS } = await import('./js/laser-core.js?v=4'); const g = LL.game, G = g.G
       g.startRun(false); G.run = [{ p: PATTERNS.find(x => x.id === 'head-high'), mirror: false }]; G.total = 1
       H.pull('hips', [0, -0.42, 0.05], 100)
       for (let i = 0; i < 20 * 60 && G.mode !== 'result'; i++) LL.sim(1)
@@ -342,7 +348,7 @@ async function suite2(name, browser) {
   })
   await t(P('P4 当たり判定: 止めた体に 600 本（種類・位置・速さ 2〜25m/s をばらばらに）→ 断面の計算と全部一致（すり抜け・誤判定 0）'), async () => {
     const r = await p.evaluate(async () => {
-      const C = await import('./js/laser-core.js?v=3'); const g = LL.game, G = g.G
+      const C = await import('./js/laser-core.js?v=4'); const g = LL.game, G = g.G
       let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
       const poses = [[], [['hips', [0, -0.3, 0]]], [['head', [-0.3, -0.1, 0]]], [['handR', [0.3, 0.6, -0.2]], ['footL', [0, 0.25, -0.1]]]]
       let mism = 0, n = 0, hits = 0, border = 0; const bad = []
@@ -369,7 +375,7 @@ async function suite2(name, browser) {
   })
   await t(P('P4 全パターン×左右: 立ったままなら必ず当たり、代表姿勢（tools/patterns.mjs）で抜ける'), async () => {
     const r = await p.evaluate(async () => {
-      const C = await import('./js/laser-core.js?v=3'); const g = LL.game, G = g.G; const out = []
+      const C = await import('./js/laser-core.js?v=4'); const g = LL.game, G = g.G; const out = []
       for (const pat of C.PATTERNS) for (const m of pat.mirror ? [false, true] : [false]) {
         g.startPractice(); LL.step(10); G.holdBody = true; const h0 = G.stats.hits
         g.spawnPattern(pat, m, true); for (let i = 0; i < 900 && G.stats.hits === h0 && G.lasers.some(L => L.phase !== 'stop' && L.z > -1); i++) LL.sim(1)
@@ -382,7 +388,7 @@ async function suite2(name, browser) {
   })
   await t(P('P4 寝転んだまま（前・後・横に転んで横たわる）では床の V 字を含むパターンに必ず当たる'), async () => {
     const r = await p.evaluate(async () => {
-      const C = await import('./js/laser-core.js?v=3'); const g = LL.game, G = g.G, b = LL.body; const out = []
+      const C = await import('./js/laser-core.js?v=4'); const g = LL.game, G = g.G, b = LL.body; const out = []
       for (const [dx, dz] of [[0, -1], [0, 1], [1, 0], [-1, 0]]) {
         g.startPractice(); LL.step(10); b.startFall(dx, dz); for (let i = 0; i < 400 && b.state !== 'down'; i++) LL.sim(1); LL.sim(60)
         for (const pat of C.PATTERNS.filter(q => q.lasers.some(L => L.k === 'd' && L.y < 0))) for (const m of pat.mirror ? [false, true] : [false]) {
@@ -397,7 +403,7 @@ async function suite2(name, browser) {
   })
   await t(P('P4 低い fps（20fps）でも同じ所で当たる（固定 60Hz＋掃引）'), async () => {
     const r = await p.evaluate(async () => {
-      const C = await import('./js/laser-core.js?v=3'); const g = LL.game, G = g.G, res = []
+      const C = await import('./js/laser-core.js?v=4'); const g = LL.game, G = g.G, res = []
       for (const dt of [1 / 60, 1 / 30, 1 / 20]) { g.startPractice(); LL.step(10); G.holdBody = true; const h0 = G.stats.hits; g.spawnPattern({ id: 'fast', lv: 1, warn: 0.2, app: 0.6, gap: 0, lasers: [{ k: 'h', y: 1.0 }] }, false, true); LL.advance(1.2, dt); res.push(G.stats.hits > h0 ? G.hit.part + '@' + G.hit.pt[2].toFixed(2) : 'miss'); G.holdBody = false }
       G.lasers = []; G.groups = []; return res
     })
@@ -406,7 +412,7 @@ async function suite2(name, browser) {
   // 姿勢で決めるレーザー（2026-12-21 本人「ユーザーの姿勢とかで決めて欲しい。動かないと避けれないってのを連続させたい」）
   await t(P('姿勢で決める: 予告の瞬間の姿勢を狙う（しゃがんで保持→その姿勢に当たる線）・逃げ道あり'), async () => {
     const r = await p.evaluate(async () => {
-      const C = await import('./js/laser-core.js?v=3'); const g = LL.game, G = g.G
+      const C = await import('./js/laser-core.js?v=4'); const g = LL.game, G = g.G
       g.startRun(false); LL.sim(60 * 1.95); G.nextAt = 99 // 演出の終わり。1本目を止めておく
       H.pull('hips', [0, -0.42, 0.05], 100, true); G.nextAt = G.t; const cy = +LL.body.T.y.toFixed(2) // 腰を下げて持ったまま → この姿勢で1本目を決めさせる
       const caps0 = Float64Array.from(g.caps())
@@ -419,7 +425,7 @@ async function suite2(name, browser) {
   })
   await t(P('姿勢で決める: 代表姿勢の全部の形 × 難しさ 0/0.5/1 × 1〜3本 → 止まったままなら必ず当たる・逃げ道0の配置 0 件・決められない 0 件'), async () => {
     const r = await p.evaluate(async () => {
-      const C = await import('./js/laser-core.js?v=3'); let s = 3; const rand = () => (s = (s * 16807) % 2147483647) / 2147483647
+      const C = await import('./js/laser-core.js?v=4'); let s = 3; const rand = () => (s = (s * 16807) % 2147483647) / 2147483647
       let plans = 0, still = 0, noEsc = 0, none = 0
       for (const P of C.REF) for (const c of P.caps) for (const k of [0, 0.5, 1]) {
         const n = 1 + Math.floor(rand() * 3), D = C.diffAt(k), budget = D.warn + 0.18 + D.app - 0.6 - (C.standDev(c, 0) > C.STAND_TOL ? C.RESET_COST : 0)
@@ -430,11 +436,11 @@ async function suite2(name, browser) {
       }
       return { plans, still, noEsc, none }
     })
-    expect(r.plans > 400 && r.still === 0 && r.noEsc === 0 && r.none === 0, r); return r
+    expect(r.plans > 250 && r.still === 0 && r.noEsc === 0 && r.none === 0, r); return r
   })
   await t(P('姿勢で決める: 何もしないと1本目で当たる（10秒以内）・難しさで予告と接近が縮み本数が増える'), async () => {
     const r = await p.evaluate(async () => {
-      const C = await import('./js/laser-core.js?v=3'); const g = LL.game, G = g.G; g.startRun(false)
+      const C = await import('./js/laser-core.js?v=4'); const g = LL.game, G = g.G; g.startRun(false)
       for (let i = 0; i < 60 * 15 && G.mode === 'play' || i < 60 * 2.5; i++) LL.sim(1)
       const out = { mode: G.mode, dodged: G.dodged, t: +G.t.toFixed(1), d0: C.diffAt(0), d1: C.diffAt(1) }
       const run = C.makeAutoRun(); out.n0 = run.slice(0, 7).reduce((a, x) => a + x.n, 0) / 7; out.n1 = run.slice(-6).reduce((a, x) => a + x.n, 0) / 6

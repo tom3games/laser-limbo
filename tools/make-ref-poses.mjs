@@ -40,7 +40,7 @@ const ctx = await br.newContext({ viewport: { width: 390, height: 844 } }); awai
 const page = await ctx.newPage(); await page.goto(`http://localhost:${PORT}/?lang=ja`); await page.waitForFunction(() => window.__llReady, null, { timeout: 60000 })
 const res = await page.evaluate(async ([all, STARTS]) => {
   LL.pause(true)
-  const { Body } = await import('./js/body.js?v=5'); const C = await import('./js/laser-core.js?v=3'); const V = LL.THREE.Vector3, dt = 1 / 60, NC = C.NC
+  const { Body } = await import('./js/body.js?v=6'); const C = await import('./js/laser-core.js?v=4'); const V = LL.THREE.Vector3, dt = 1 / 60, NC = C.NC
   const applyStages = (b, stages) => {
     for (const st of stages) {
       const gs = st.map(([id, dx, dy, dz]) => { b.grab(id); const t = b.tasks.get(id); return [id, t.target.clone().add(new V(dx, dy, dz))] })

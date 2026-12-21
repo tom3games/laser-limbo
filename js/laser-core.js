@@ -1,6 +1,6 @@
 // レーザーの定義・パターン・人体との当たり判定（描画なし。node でもブラウザでも同じ物を使う）
 // 座標は body.js と同じ: X=左右（キャラの右が +X）, Y=上, Z=通路の奥行き（+Z が奥。レーザーは奥から -Z へ進む）
-import { N } from './body.js?v=5'
+import { N } from './body.js?v=6'
 
 export const CW = 1.05, CH = 2.5 // 通路の半幅・高さ（main.js の通路と同じ値）
 export const ZS = 10             // レーザーが生まれる門の位置（体から 10m 奥）
@@ -179,7 +179,7 @@ export function needToClear(caps, i, L) {
 // 予告を出す瞬間の体（カプセル）を読み、①今の姿勢のままだと必ず当たる（胴・頭・腰・肩・脚のどれかを線が通る）
 // ②代表姿勢（js/ref-poses.js・本物の Body で作った物を今の足の位置へ平行移動）のうち、間に合う物が minEsc 個以上抜けられる、の2つを満たす線を選ぶ。
 // ②を満たす線が無ければ出さない（条件をゆるめて選び直す）。逃げ道の無い配置は作らない（指示書23-5・25・26章）
-import { REF_POSES } from './ref-poses.js?v=1'
+import { REF_POSES } from './ref-poses.js?v=2'
 const unpack = b64 => { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return Float64Array.from(new Int16Array(u.buffer), v => v / 1000) }
 // caps: 同じ姿勢の道すじ違いの形（1つ目が立った姿勢から作った物）。逃げ道に数えるのは全部の形が抜けられる時だけ
 export const REF = REF_POSES.map(p => ({ ...p, caps: p.caps.map(unpack) }))
@@ -236,7 +236,7 @@ export function standDev(caps, anchorX = 0) {
   for (let i = 0; i < NC * 6; i++) { const j = i % 6; if (j === 2 || j === 5) continue; m = Math.max(m, Math.abs(caps[i] - STAND[i] - (j === 0 || j === 3 ? anchorX : 0))) }
   return m
 }
-export const RESET_COST = 1.6, STAND_TOL = 0.08 // 姿勢リセットが終わるまで 1.2 秒（足を踏み直すと 1.57 秒: tools/dbg-reset3.mjs）
+export const RESET_COST = 1.6, STAND_TOL = 0.08 // 姿勢リセットは足がずれていても 1.22 秒で戻る（tools/dbg-reset3.mjs）。1.35 に縮めると指1本の bot が 132→112 秒・転倒 3 で悪化したので、反応の余裕を残して 1.6 のまま（2026-12-21）
 
 // 難しさ k（0〜1）からの数字。予告・接近の秒は指示書24章（予告 0.8〜1.5・到達 初期3〜5 / 上級1.5〜3）の中
 export function diffAt(k) {

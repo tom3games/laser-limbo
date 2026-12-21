@@ -10,7 +10,7 @@ const ctx = await br.newContext({ viewport: { width: 390, height: 844 } }); awai
 const p = await ctx.newPage(); await p.goto(`http://localhost:${PORT}/?lang=ja`); await p.waitForFunction(() => window.__llReady, null, { timeout: 60000 })
 const r = await p.evaluate(async ([ids, how]) => {
   LL.pause(true)
-  const C = await import('./js/laser-core.js?v=3'); const g = LL.game; g.startPractice()
+  const C = await import('./js/laser-core.js?v=4'); const g = LL.game; g.startPractice()
   const b = LL.body, V = LL.THREE.Vector3, out = [], dt = 1 / 60
   const apply = (stages, hold) => { for (const st of stages) { const gs = st.map(([id, dx, dy, dz]) => { b.grab(id); return [id, b.tasks.get(id).target.clone(), b.tasks.get(id).target.clone().add(new V(dx, dy, dz))] }); const far = Math.max(...gs.map(([, a, c]) => a.distanceTo(c))); const n = Math.ceil(far / 1.2 / dt) + hold; for (let i = 0; i < n; i++) { const u = Math.min(1, i * dt * 1.2 / Math.max(far, 1e-3)); gs.forEach(([id, a, c]) => b.drag(id, a.clone().lerp(c, u))); LL.sim(1) } for (const [id] of gs) b.release(id); LL.sim(20) } LL.sim(40) }
   const err = (P) => { const c = g.caps(), ax = b.footMid(0); let best = 9; for (const v of P.caps) { let m = 0; for (let i = 0; i < c.length; i++) { const j = i % 6; if (j === 2 || j === 5) continue; m = Math.max(m, Math.abs(c[i] - v[i] - (j === 0 || j === 3 ? ax : 0))) } best = Math.min(best, m) } return +(best * 100).toFixed(1) }
