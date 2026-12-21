@@ -5,7 +5,7 @@ import JA from './lang-ja.js?v=4'
 import { buildRoom } from './room.js?v=1'
 import EN from './lang-en.js?v=4'
 import KO from './lang-ko.js?v=2'
-import { createGame } from './game.js?v=2'
+import { createGame } from './game.js?v=3'
 
 const qs = new URLSearchParams(location.search)
 const store = { get(k) { try { return localStorage.getItem(k) } catch (e) { return null } }, set(k, v) { try { localStorage.setItem(k, v) } catch (e) {} } }

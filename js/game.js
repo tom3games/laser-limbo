@@ -1,7 +1,7 @@
 // ゲームの進行（タイトル→遊び方→開始の演出→レーザー→結果）・当たり判定の実行・音・画面。
 // 体の姿勢は body.js だけが決める。ここは体を読んで、レーザーを動かし、当たったかを数える（指示書44章の 9〜11）
-import { ZS, Z_END, NEAR, NC, COLLIDERS, LASER_R, capsulesOf, segSeg, lastST, lineAt, makeRun, PATTERNS, needToClear } from './laser-core.js?v=2'
-import { buildLaserView } from './laser-view.js?v=2'
+import { ZS, Z_END, NEAR, NC, COLLIDERS, LASER_R, capsulesOf, segSeg, lastST, lineAt, PATTERNS, needToClear, planGroup, diffAt, makeAutoRun, standDev, STAND_TOL, RESET_COST } from './laser-core.js?v=3'
+import { buildLaserView } from './laser-view.js?v=3'
 
 const $ = s => document.querySelector(s)
 const S = () => (typeof Snd !== 'undefined' ? Snd : null)
@@ -40,7 +40,7 @@ export function createGame(o) {
   const G = {
     mode: 'title', paused: false, t: 0, phaseT: 0, run: [], idx: 0, groups: [], lasers: [], dodged: 0, near: 0, total: 0, lv: 1,
     hit: null, introLen: 0, shotWanted: false, shot: '', howSeen: false, howFor: 'play', howPage: 0, holdBody: false, best: null, result: null, nextAt: 0, practiceLaser: false,
-    stats: { hits: 0, passes: 0, samples: 0 },
+    stats: { hits: 0, passes: 0, samples: 0, plans: [], noPlan: 0 },
   }
   try { G.best = JSON.parse(store.get('ll_best') || 'null') } catch (e) { G.best = null }
   const capsNow = new Float64Array(NC * 6), capsPrev = new Float64Array(NC * 6), capsLerp = new Float64Array(NC * 6)
@@ -48,7 +48,7 @@ export function createGame(o) {
 
   // ---------------------------------------------------------------- レーザー（1本ずつ）
   function spawnGroup(p, mirror, practice) {
-    const grp = { p, mirror, lasers: [], passed: false, practice }
+    const grp = { p, mirror, lasers: [], passed: false, practice, t0: G.t }
     for (const spec of p.lasers) {
       const L = { spec, mirror, grp, phase: 'warn', tw: 0, z: ZS, zP: ZS, u: 0, line: new Float64Array(4), lineP: new Float64Array(4), v: ZS / p.app, minGap: 1e9, minPart: null, minPt: null, gaps: {}, passed: false, sounded: false }
       lineAt(spec, ZS, mirror, L.line); L.lineP.set(L.line)
@@ -57,6 +57,38 @@ export function createGame(o) {
     G.groups.push(grp)
     play('warn', { vol: 0.7 }); room.setAlarm(true)
     return grp
+  }
+  // 姿勢で決めるレーザー: 予告を出すこの瞬間の体を読んで線を決める（laser-core.js の planGroup）
+  // 前の組がまだ来ている間に決める時は、その組が体を抜けるまで動けない分を、逃げ道を作れる秒から引く
+  const SLOWS = [0, 0.8, 1.6, 2.4, 3.2, 4.0]
+  function arrivalOf(g) { return g.t0 + g.p.warn + 0.18 + g.p.app }
+  function planNow(slot, practice) {
+    const D = diffAt(slot.k), down = body.state !== 'stand'
+    const app = D.app + (down ? 1.6 : 0), warn = D.warn // 倒れている時は起き上がる分だけ遅く来る
+    let busyFor = 0; for (const g of G.groups) if (!g.passed && !g.practice) busyFor = Math.max(busyFor, arrivalOf(g) - G.t)
+    // 逃げ道を作れる秒 = 予告＋接近 − 前の組を抜けるまで − 反応 0.6 秒 − 倒れていれば起き上がり − 立った姿勢から外れていれば姿勢リセットの分
+    // 逃げ道の姿勢を置く場所: そのままなら今の足の位置。姿勢リセット・起き上がりを挟むなら、リセットは足を通路の真ん中へ戻すので真ん中（0）
+    const footX = down ? Math.max(-0.6, Math.min(0.6, body.T.x)) : body.footMid(0)
+    const needReset = down || standDev(capsNow, footX) > STAND_TOL
+    const anchorX = needReset ? [footX, footX * 0.5, 0] : footX // リセットは足を真ん中へ踏み直すが、戻りきらないこともある（今の位置〜真ん中のどこでも抜けられる物だけ）
+    const budget = warn + 0.18 + app - busyFor - 0.6 - (down ? 1.9 : needReset ? RESET_COST : 0)
+    const last = G.groups.length ? G.groups[G.groups.length - 1].p.lasers : G.lastLasers
+    // 今の姿勢から間に合う逃げ道が無ければ、遅く来るレーザーにして逃げ道を作る時間を足す（低くかがんだままの時など）
+    const plan = planGroup({ caps: capsNow, anchorX, footX, n: slot.n, k: slot.k, budget, slows: SLOWS, last, first: slot.first })
+    if (!plan) return null
+    const slow = plan.slow
+    G.lastLasers = plan.lasers
+    if (!practice) G.stats.plans.push({ i: G.idx, k: +slot.k.toFixed(2), n: plan.lasers.length, esc: plan.escapes.length, relaxed: plan.relaxed, slow, need: +plan.need.toFixed(3), budget: +(budget + slow).toFixed(2), busyFor: +busyFor.toFixed(2), down, t: +G.t.toFixed(2) })
+    return { id: 'auto', lv: slot.lv || 1, warn, app: app + slow, gap: 0, mirror: false, auto: true, lasers: plan.lasers, escapes: plan.escapes.slice().sort((x, y) => y.gap - x.gap).map(e => e.id), anchorX: footX } // 逃げ道は隙間の広い順
+  }
+  function spawnAuto(slot) {
+    const p = planNow({ ...slot, first: G.idx === 0 }, false)
+    if (!p) { G.stats.noPlan++; G.nextAt = G.t + 0.25; return } // 逃げ道のある線が無ければ出さない（少し待って今の姿勢で決め直す）
+    if (p.lasers.length !== slot.n) { G.total += p.lasers.length - slot.n; slot.n = p.lasers.length }
+    G.idx++; G.lv = slot.lv
+    const g = spawnGroup(p, false, false)
+    const nx = G.run[G.idx]
+    if (nx && nx.auto) G.nextAt = arrivalOf(g) - diffAt(nx.k).lead
   }
   const _seg = new Float64Array(4)
   // 1ステップ分のレーザーを動かして、体との接触を掃引で調べる（前のコマ→今のコマの間を 1cm ごとに、体の姿勢も同じ割合で補間）
@@ -105,7 +137,7 @@ export function createGame(o) {
   function groupPassed(g) {
     if (g.practice) { G.practiceLaser = false; return }
     play('dodge', { vol: 0.45 })
-    G.nextAt = G.t + g.p.gap
+    if (!g.p.auto) G.nextAt = G.t + g.p.gap
   }
   function hitBy(L, i, f) {
     G.stats.hits++
@@ -140,9 +172,10 @@ export function createGame(o) {
     if (G.mode === 'intro') intro(dt)
     if (G.mode === 'play') {
       G.t += dt
-      const busy = G.groups.some(g => !g.passed && !g.practice)
-      if (!busy && G.t >= G.nextAt) {
-        if (G.idx < G.run.length) { const r = G.run[G.idx++]; G.lv = r.p.lv; spawnGroup(r.p, r.mirror, false) }
+      const busy = G.groups.some(g => !g.passed && !g.practice), r = G.run[G.idx]
+      if (r && r.auto ? G.t >= G.nextAt : !busy && G.t >= G.nextAt) {
+        if (r && r.auto) spawnAuto(r)
+        else if (r) { G.idx++; G.lv = r.p.lv; spawnGroup(r.p, r.mirror, false) }
         else if (!G.groups.length) return finish(true)
       }
     }
@@ -198,7 +231,7 @@ export function createGame(o) {
   }
   function startRun(full) {
     clearLasers(); o.releaseAll(); body.reset(true); capsInit = false
-    G.run = makeRun(); G.total = G.run.reduce((s, r) => s + r.p.lasers.length, 0)
+    G.run = makeAutoRun(); G.total = G.run.reduce((s, r) => s + (r.auto ? r.n : r.p.lasers.length), 0); G.lastLasers = null; G.stats.plans = []; G.stats.noPlan = 0
     G.idx = 0; G.dodged = 0; G.near = 0; G.t = 0; G.lv = 1; G.result = null; G.shot = ''
     G.mode = 'intro'; G.phaseT = 0; G.introLen = full ? 3.4 : 1.9; G.paused = false
     view.setDoors(full ? 0 : 1); if (full) renderer.toneMappingExposure = 0.12
@@ -280,8 +313,8 @@ export function createGame(o) {
   $('#bQuit').addEventListener('click', toTitle)
   $('#bLaser').addEventListener('click', () => {
     if (G.mode !== 'practice' || G.practiceLaser) return
-    const pool = PATTERNS.filter(p => p.lv <= 2); const p = pool[Math.floor(Math.random() * pool.length)]
-    G.practiceLaser = true; spawnGroup(p, p.mirror && Math.random() < 0.5, true)
+    const p = planNow({ k: 0.15, n: 1, lv: 1 }, true); if (!p) return // 練習でも今の姿勢を狙う
+    G.practiceLaser = true; spawnGroup(p, false, true)
   })
   $('#bSnd').addEventListener('click', () => { muted = !muted; store.set('ll_mute', muted ? '1' : '0'); S()?.setMute(muted); syncSnd() })
   function syncSnd() { $('#sndWave').toggleAttribute('hidden', muted); $('#sndX').toggleAttribute('hidden', !muted) }
@@ -335,6 +368,7 @@ export function createGame(o) {
     get mode() { return G.mode }, holdBody: () => G.holdBody || G.paused, inputOn: () => G.mode === 'play' || G.mode === 'intro' || G.mode === 'practice',
     spawn: (id, mirror = false, practice = false) => spawnGroup(PATTERNS.find(p => p.id === id), mirror, practice),
     spawnPattern: (p, mirror = false, practice = true) => spawnGroup(p, mirror, practice),
+    planNow,
     caps: () => capsNow,
   }
 }

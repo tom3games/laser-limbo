@@ -14,7 +14,7 @@ const webp = async (png, name) => { const d = await p.evaluate(async src => { co
 await p.tap('#bStart'); for (let i = 0; i < 3; i++) await p.tap('#bHowNext')
 const info = await p.evaluate(async () => {
   const b = LL.body, V = LL.THREE.Vector3, g = LL.game, G = g.G; LL.pause(true)
-  const { PATTERNS } = await import('./js/laser-core.js?v=2')
+  const { PATTERNS } = await import('./js/laser-core.js?v=3')
   G.run = [{ p: PATTERNS.find(x => x.id === 'head-high'), mirror: false }, ...G.run.slice(1)]
   LL.sim(60 * 3.6)
   const pos = id => b.wp[LL.HANDLES.find(h => h.id === id).node].clone()

@@ -1,6 +1,6 @@
 // レーザーの見た目（芯・光・予告の線・壁と床の照り返し・門と扉）。当たり判定は laser-core.js（見た目の光は判定にしない）
 import * as THREE from 'three'
-import { CW, CH, ZS, COLLIDERS, NC } from './laser-core.js?v=2'
+import { CW, CH, ZS, COLLIDERS, NC } from './laser-core.js?v=3'
 
 function glowTex() {
   const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d')
@@ -27,7 +27,8 @@ export function buildLaserView(scene) {
     core.renderOrder = glow.renderOrder = halo.renderOrder = 6; g.add(halo, glow, core)
     const ends = [0, 1].map(() => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: GT, color: 0xff5a40, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false })); s.renderOrder = 7; g.add(s); return s })
     // 予告: 門の位置に細く点滅する線＋壁・床に体まで続く赤い筋（どの高さ・位置を通るか）
-    const warnG = new THREE.BufferGeometry(); warnG.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6 * 3), 3))
+    // 4本目の線: 体のいる面（z=0）を横切る線。今の姿勢のどこを狙われたかが見える（2026-12-21 姿勢で決めるレーザー）
+    const warnG = new THREE.BufferGeometry(); warnG.setAttribute('position', new THREE.BufferAttribute(new Float32Array(8 * 3), 3))
     const warn = new THREE.LineSegments(warnG, new THREE.LineBasicMaterial({ color: 0xff3b2a, transparent: true, opacity: 0.5, depthWrite: false, fog: false, toneMapped: false })); warn.renderOrder = 5; warn.visible = false; add(warn)
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: ST, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }))
     floor.rotation.x = -Math.PI / 2; floor.renderOrder = 4; floor.visible = false; add(floor)
@@ -74,7 +75,7 @@ export function buildLaserView(scene) {
       v.warn.visible = L.phase === 'warn' || L.phase === 'form'
       if (v.warn.visible) {
         const a = v.warn.geometry.attributes.position, z0 = ZS, z1 = -0.6
-        a.setXYZ(0, x1, y1, z0); a.setXYZ(1, x1, y1, z1); a.setXYZ(2, x2, y2, z0); a.setXYZ(3, x2, y2, z1); a.setXYZ(4, x1, y1, z0); a.setXYZ(5, x2, y2, z0)
+        a.setXYZ(0, x1, y1, z0); a.setXYZ(1, x1, y1, z1); a.setXYZ(2, x2, y2, z0); a.setXYZ(3, x2, y2, z1); a.setXYZ(4, x1, y1, z0); a.setXYZ(5, x2, y2, z0); a.setXYZ(6, x1, y1, 0); a.setXYZ(7, x2, y2, 0)
         a.needsUpdate = true; v.warn.material.opacity = L.phase === 'warn' ? 0.25 + 0.35 * (Math.sin(t * 18) > 0 ? 1 : 0.3) : 0.5
       }
       const shown = L.phase !== 'warn'

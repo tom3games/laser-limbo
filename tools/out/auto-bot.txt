@@ -1,0 +1,22 @@
+idle   回避 平均 0.0/46本 生存 平均 5.7秒 クリア 0/6 逃げ道0の組 0 逃げ道の最小 4 ゆるめた組 0/6 決め直し 0 遅くした組 0 転倒 0
+    {"diff":null,"phase":"done","kind":"idle","mode":"result","clear":false,"dodged":0,"total":46,"t":5.7,"hitPart":"head","target":null,"plans":1,"esc0":0,"minEsc":12,"relaxed":0,"noPlan":0,"slowed":0,"falls":0,"lastPlan":{
+    {"diff":null,"phase":"done","kind":"idle","mode":"result","clear":false,"dodged":0,"total":48,"t":5.7,"hitPart":"head","target":null,"plans":1,"esc0":0,"minEsc":12,"relaxed":0,"noPlan":0,"slowed":0,"falls":0,"lastPlan":{
+    {"diff":null,"phase":"done","kind":"idle","mode":"result","clear":false,"dodged":0,"total":44,"t":5.7,"hitPart":"chest","target":null,"plans":1,"esc0":0,"minEsc":4,"relaxed":0,"noPlan":0,"slowed":0,"falls":0,"lastPlan":{
+    {"diff":null,"phase":"done","kind":"idle","mode":"result","clear":false,"dodged":0,"total":46,"t":5.7,"hitPart":"chest","target":null,"plans":1,"esc0":0,"minEsc":4,"relaxed":0,"noPlan":0,"slowed":0,"falls":0,"lastPlan":{
+    {"diff":null,"phase":"done","kind":"idle","mode":"result","clear":false,"dodged":0,"total":48,"t":5.7,"hitPart":"head","target":null,"plans":1,"esc0":0,"minEsc":10,"relaxed":0,"noPlan":0,"slowed":0,"falls":0,"lastPlan":{
+    {"diff":null,"phase":"done","kind":"idle","mode":"result","clear":false,"dodged":0,"total":45,"t":5.7,"hitPart":"head","target":null,"plans":1,"esc0":0,"minEsc":12,"relaxed":0,"noPlan":0,"slowed":0,"falls":0,"lastPlan":{
+multi  回避 平均 9.2/45本 生存 平均 55.1秒 クリア 0/6 逃げ道0の組 0 逃げ道の最小 2 ゆるめた組 30/61 決め直し 0 遅くした組 0 転倒 3
+    {"diff":0.4,"phase":"done","kind":"multi","mode":"result","clear":false,"dodged":10,"total":45,"t":59.1,"hitPart":"head","target":"crouchFold","plans":11,"esc0":0,"minEsc":2,"relaxed":5,"noPlan":0,"slowed":0,"falls":1,"l
+    {"diff":0.135,"phase":"done","kind":"multi","mode":"result","clear":false,"dodged":7,"total":47,"t":44.4,"hitPart":"footR","target":"leanLarms","plans":8,"esc0":0,"minEsc":2,"relaxed":4,"noPlan":0,"slowed":0,"falls":0,"l
+    {"diff":0.448,"phase":"done","kind":"multi","mode":"result","clear":false,"dodged":9,"total":43,"t":54.3,"hitPart":"legL","target":"leanLarms~","plans":10,"esc0":0,"minEsc":2,"relaxed":5,"noPlan":0,"slowed":0,"falls":0,"
+    {"diff":0.4,"phase":"done","kind":"multi","mode":"result","clear":false,"dodged":10,"total":45,"t":59.1,"hitPart":"head","target":"crouchFold","plans":11,"esc0":0,"minEsc":2,"relaxed":5,"noPlan":0,"slowed":0,"falls":1,"l
+    {"diff":0.4,"phase":"done","kind":"multi","mode":"result","clear":false,"dodged":10,"total":45,"t":59.1,"hitPart":"head","target":"crouchFold","plans":11,"esc0":0,"minEsc":2,"relaxed":6,"noPlan":0,"slowed":0,"falls":1,"l
+    {"diff":0.448,"phase":"done","kind":"multi","mode":"result","clear":false,"dodged":9,"total":44,"t":54.3,"hitPart":"legL","target":"leanLarms~","plans":10,"esc0":0,"minEsc":2,"relaxed":5,"noPlan":0,"slowed":0,"falls":0,"
+pc     回避 平均 5.0/46本 生存 平均 34.0秒 クリア 0/6 逃げ道0の組 0 逃げ道の最小 2 ゆるめた組 18/36 決め直し 0 遅くした組 0 転倒 0
+    {"diff":0.652,"phase":"done","kind":"pc","mode":"result","clear":false,"dodged":5,"total":46,"t":34,"hitPart":"footL","target":"leanLarms~","plans":6,"esc0":0,"minEsc":4,"relaxed":3,"noPlan":0,"slowed":0,"falls":0,"lastP
+    {"diff":0.652,"phase":"done","kind":"pc","mode":"result","clear":false,"dodged":5,"total":48,"t":34,"hitPart":"footL","target":"leanLarms~","plans":6,"esc0":0,"minEsc":4,"relaxed":3,"noPlan":0,"slowed":0,"falls":0,"lastP
+    {"diff":0.652,"phase":"done","kind":"pc","mode":"result","clear":false,"dodged":5,"total":44,"t":34,"hitPart":"footL","target":"leanLarms~","plans":6,"esc0":0,"minEsc":4,"relaxed":3,"noPlan":0,"slowed":0,"falls":0,"lastP
+    {"diff":0.652,"phase":"done","kind":"pc","mode":"result","clear":false,"dodged":5,"total":46,"t":34,"hitPart":"footL","target":"leanLarms~","plans":6,"esc0":0,"minEsc":2,"relaxed":3,"noPlan":0,"slowed":0,"falls":0,"lastP
+    {"diff":0.652,"phase":"done","kind":"pc","mode":"result","clear":false,"dodged":5,"total":48,"t":34,"hitPart":"footL","target":"leanLarms~","plans":6,"esc0":0,"minEsc":4,"relaxed":3,"noPlan":0,"slowed":0,"falls":0,"lastP
+    {"diff":0.652,"phase":"done","kind":"pc","mode":"result","clear":false,"dodged":5,"total":45,"t":34,"hitPart":"footL","target":"leanLarms~","plans":6,"esc0":0,"minEsc":2,"relaxed":3,"noPlan":0,"slowed":0,"falls":0,"lastP
+ページのエラー 0 
