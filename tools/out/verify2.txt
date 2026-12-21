@@ -1,0 +1,51 @@
+ok   [chromium] P8 タイトル: 題名・はじめる・？・練習・言語・音。ベスト無し。人物の操作は無効  {"title":true,"start":"はじめる","input":false,"play":true,"best":""}
+ok   [chromium] P8 遊び方: はじめる→3ページ（次へは全ページ同じ位置）→スタートで開始の演出へ  ["1 / 3 次へ","2 / 3 次へ","3 / 3 スタート"]
+ok   [chromium] P4 開始の演出: 照明→扉→警告灯→3・2・1→操作できる。最初のレーザーは予告から  {"lasers":["warn"]}
+ok   [chromium] P4 予告→形成→移動。予告の秒・到達の秒がパターンどおり（速さだけで難しさを上げない）  {"id":"auto0","warn":1.33,"want":1.35,"app":3.8,"wantApp":3.8,"mode":"practice"}
+ok   [chromium] P4 立ったままなら最初のレーザー（頭の高さ）が頭に当たり、ゲームオーバー→結果  {"mode":"result","part":"head","need":0.113,"line":"頭が当たりました。","needTx":"あと12cmで回避できました。","head":"GAME OVER","shot":"data:image/jpeg;base64","best":"{\"d\":0,\"t\":5.7,\"n\":0,\"c\":false}"}
+ok   [chromium] P8 結果画面: もう一回・X・家・言語。共有文に作者とタグ・当たった部位  "LASER LIMBOで0本よけた。頭が当たりました。\n作 @ktomo_dev\n#LaserLimbo&url=https://tom3games.com/p"
+ok   [chromium] P5 もう一回: 遊び方と長い演出を飛ばし、体・回避数・時間が初期に戻る  {"mode":"intro","intro":1.9,"dodged":0,"t":0,"state":"stand","how":false,"after":"play"}
+ok   [chromium] P5 一時停止: 止まっている間はレーザーも時間も進まない・再開で続く  {"t1":0.5}
+ok   [chromium] P5 回避成功とクリア: しゃがんで保持→頭の高さのレーザーが通過→回避数1・クリア・ベスト更新  {"mode":"result","dodged":1,"clear":true,"head":"CLEAR","best":{"d":1,"t":8.6,"n":1,"c":true},"newBest":"ベスト更新","hits":1}
+ok   [chromium] P4 当たり判定: 止めた体に 600 本（種類・位置・速さ 2〜25m/s をばらばらに）→ 断面の計算と全部一致（すり抜け・誤判定 0）  {"n":600,"hits":444,"border":0,"mism":0,"bad":[]}
+ok   [chromium] P4 全パターン×左右: 立ったままなら必ず当たり、代表姿勢（tools/patterns.mjs）で抜ける  "立ったままで抜けるのは床の V 字だけ"
+ok   [chromium] P4 寝転んだまま（前・後・横に転んで横たわる）では床の V 字を含むパターンに必ず当たる  "寝たまま抜けた 0"
+ok   [chromium] P4 低い fps（20fps）でも同じ所で当たる（固定 60Hz＋掃引）  ["hips@0.10","hips@0.10","hips@0.10"]
+ok   [chromium] 姿勢で決める: 予告の瞬間の姿勢を狙う（しゃがんで保持→その姿勢に当たる線）・逃げ道あり  {"kind":"v","hitNow":true,"need":0.133,"parts":["hips","chest","shoulderR","legR","footR"],"esc":1,"crouchY":0.65,"standHit":true,"warn":1.35,"app":3.8,"mode":"title"}
+ok   [chromium] 姿勢で決める: 代表姿勢の全部の形 × 難しさ 0/0.5/1 × 1〜3本 → 止まったままなら必ず当たる・逃げ道0の配置 0 件・決められない 0 件  {"plans":468,"still":0,"noEsc":0,"none":0}
+ok   [chromium] 姿勢で決める: 何もしないと1本目で当たる（10秒以内）・難しさで予告と接近が縮み本数が増える  {"t":5.7,"warn":[1.35,0.8500000000000001],"app":[3.8,1.7999999999999998],"n":[1,2.5]}
+ok   [chromium] P3 残り: 起き上がり中は「転んだ！」を出したままにしない  {"shown":true,"rising":"rise","after":false}
+ok   [chromium] P8 3言語: 全画面の文言が埋まる（undefined・空なし）・言語は ja→en→ko の順  "en:English ko:한국어 ja:日本語"
+ok   [chromium] P8 音: 鳴らす操作の後も実際は無音（検査）・効果音を呼んだ回数  {"ok":true,"played":16}
+ok   [chromium] コンソールエラー 0
+ok   [chromium] P6 390x844: タイトル・遊び方・遊ぶ・結果が一画面・押す物が画面内で重ならない  "ok"
+ok   [chromium] P6 360x640: タイトル・遊び方・遊ぶ・結果が一画面・押す物が画面内で重ならない  "ok"
+ok   [chromium] P6 430x932: タイトル・遊び方・遊ぶ・結果が一画面・押す物が画面内で重ならない  "ok"
+ok   [chromium] P6 375x553: タイトル・遊び方・遊ぶ・結果が一画面・押す物が画面内で重ならない  "ok"
+ok   [webkit] P8 タイトル: 題名・はじめる・？・練習・言語・音。ベスト無し。人物の操作は無効  {"title":true,"start":"はじめる","input":false,"play":true,"best":""}
+ok   [webkit] P8 遊び方: はじめる→3ページ（次へは全ページ同じ位置）→スタートで開始の演出へ  ["1 / 3 次へ","2 / 3 次へ","3 / 3 スタート"]
+ok   [webkit] P4 開始の演出: 照明→扉→警告灯→3・2・1→操作できる。最初のレーザーは予告から  {"lasers":["warn"]}
+ok   [webkit] P4 予告→形成→移動。予告の秒・到達の秒がパターンどおり（速さだけで難しさを上げない）  {"id":"auto0","warn":1.33,"want":1.35,"app":3.8,"wantApp":3.8,"mode":"practice"}
+ok   [webkit] P4 立ったままなら最初のレーザー（頭の高さ）が頭に当たり、ゲームオーバー→結果  {"mode":"result","part":"head","need":0.111,"line":"頭が当たりました。","needTx":"あと12cmで回避できました。","head":"GAME OVER","shot":"data:image/jpeg;base64","best":"{\"d\":0,\"t\":5.7,\"n\":0,\"c\":false}"}
+ok   [webkit] P8 結果画面: もう一回・X・家・言語。共有文に作者とタグ・当たった部位  "LASER LIMBOで0本よけた。頭が当たりました。\n作 @ktomo_dev\n#LaserLimbo&url=https://tom3games.com/p"
+ok   [webkit] P5 もう一回: 遊び方と長い演出を飛ばし、体・回避数・時間が初期に戻る  {"mode":"intro","intro":1.9,"dodged":0,"t":0,"state":"stand","how":false,"after":"play"}
+ok   [webkit] P5 一時停止: 止まっている間はレーザーも時間も進まない・再開で続く  {"t1":0.5}
+ok   [webkit] P5 回避成功とクリア: しゃがんで保持→頭の高さのレーザーが通過→回避数1・クリア・ベスト更新  {"mode":"result","dodged":1,"clear":true,"head":"CLEAR","best":{"d":1,"t":8.6,"n":1,"c":true},"newBest":"ベスト更新","hits":1}
+ok   [webkit] P4 当たり判定: 止めた体に 600 本（種類・位置・速さ 2〜25m/s をばらばらに）→ 断面の計算と全部一致（すり抜け・誤判定 0）  {"n":600,"hits":444,"border":0,"mism":0,"bad":[]}
+ok   [webkit] P4 全パターン×左右: 立ったままなら必ず当たり、代表姿勢（tools/patterns.mjs）で抜ける  "立ったままで抜けるのは床の V 字だけ"
+ok   [webkit] P4 寝転んだまま（前・後・横に転んで横たわる）では床の V 字を含むパターンに必ず当たる  "寝たまま抜けた 0"
+ok   [webkit] P4 低い fps（20fps）でも同じ所で当たる（固定 60Hz＋掃引）  ["hips@0.10","hips@0.10","hips@0.10"]
+ok   [webkit] 姿勢で決める: 予告の瞬間の姿勢を狙う（しゃがんで保持→その姿勢に当たる線）・逃げ道あり  {"kind":"v","hitNow":true,"need":0.146,"parts":["hips","chest","shoulderR","legR","footR"],"esc":1,"crouchY":0.65,"standHit":true,"warn":1.35,"app":3.8,"mode":"title"}
+ok   [webkit] 姿勢で決める: 代表姿勢の全部の形 × 難しさ 0/0.5/1 × 1〜3本 → 止まったままなら必ず当たる・逃げ道0の配置 0 件・決められない 0 件  {"plans":468,"still":0,"noEsc":0,"none":0}
+ok   [webkit] 姿勢で決める: 何もしないと1本目で当たる（10秒以内）・難しさで予告と接近が縮み本数が増える  {"t":5.7,"warn":[1.35,0.8500000000000001],"app":[3.8,1.7999999999999998],"n":[1,2.5]}
+ok   [webkit] P3 残り: 起き上がり中は「転んだ！」を出したままにしない  {"shown":true,"rising":"rise","after":false}
+ok   [webkit] P8 3言語: 全画面の文言が埋まる（undefined・空なし）・言語は ja→en→ko の順  "en:English ko:한국어 ja:日本語"
+ok   [webkit] P8 音: 鳴らす操作の後も実際は無音（検査）・効果音を呼んだ回数  {"ok":true,"played":16}
+ok   [webkit] コンソールエラー 0
+ok   [webkit] P6 390x844: タイトル・遊び方・遊ぶ・結果が一画面・押す物が画面内で重ならない  "ok"
+ok   [webkit] P6 360x640: タイトル・遊び方・遊ぶ・結果が一画面・押す物が画面内で重ならない  "ok"
+ok   [webkit] P6 430x932: タイトル・遊び方・遊ぶ・結果が一画面・押す物が画面内で重ならない  "ok"
+ok   [webkit] P6 375x553: タイトル・遊び方・遊ぶ・結果が一画面・押す物が画面内で重ならない  "ok"
+
+48 ok / 0 fail
+
