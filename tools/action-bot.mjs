@@ -126,21 +126,25 @@ function simulate(seed, policy) {
       previous = w.id
       time = w.aim
       move = w.id
-      if (policy === 'idle') move = null
+      if (policy === 'idle' || policy === 'mash' || policy === 'mashRight') move = null
       if (policy === 'random') {
         time = w.open + Math.floor(random() * (w.close - w.open + 1))
         move = MOVES[Math.floor(random() * MOVES.length)]
       }
       if (policy === 'late') time = w.open + 30
-      if (policy === 'skilled') time += Math.floor(random() * 11) - 5
+      if (policy === 'skilled' || policy === 'redo') time += Math.floor(random() * 11) - 5
       if (policy === 'perfect' && run.index === 1001) return run.meters
       if (MOVES.includes(policy)) move = policy
     }
     assert(run.distance > d)
     if (run.wave && move && run.age === time && !run.hit) {
       assert(run.tap(move))
-      assert(!run.tap(move))
     }
+    // 2026-12-22 何回でも押せる: 連打の型（でたらめな技を6コマごと／正しい技を6コマごと）
+    // 間違えた技を緑の最初に押し、正しい技を緑の真ん中で押し直す
+    if (policy === 'redo' && run.wave && !run.hit && run.age === run.wave.open) run.tap(MOVES.find(m => m !== run.wave.id))
+    if (policy === 'mash' && run.wave && !run.hit && run.clock % 6 === 0) run.tap(MOVES[Math.floor(random() * MOVES.length)])
+    if (policy === 'mashRight' && run.wave && !run.hit && run.clock % 6 === 0) run.tap(run.wave.id)
     assert(run.index <= 1000)
   }
   assert.notEqual(policy, 'perfect', 'hit at ' + run.index)
@@ -152,7 +156,7 @@ function simulate(seed, policy) {
 }
 console.log('1000 waves', simulate(1, 'perfect'))
 const means = {}
-for (const policy of ['idle', 'random', 'late', 'skilled', ...MOVES]) {
+for (const policy of ['idle', 'random', 'late', 'skilled', 'mash', 'mashRight', 'redo', ...MOVES]) {
   const scores = Array.from({ length: trials }, (_, i) => simulate(i + 1, policy)).sort((a, b) => a - b)
   const avg = means[policy] = scores.reduce((s, n) => s + n, 0) / trials
   console.log(policy, avg.toFixed(2), [0, .1, .5, .9, 1].map(p => scores[Math.floor((trials-1)*p)]))

@@ -1,7 +1,7 @@
 // ゲームの進行（タイトル→遊び方→開始の演出→レーザー→結果）・ラボの当たり判定・音・画面。
-import { ActionRun } from './action.js?v=2'
+import { ActionRun } from './action.js?v=3'
 import { bakeMoves, applyPose, knockback } from './moves.js?v=2'
-import { icons, buildPad } from './pad.js?v=2'
+import { icons, buildPad } from './pad.js?v=3'
 import { ZS, Z_END, NEAR, NC, COLLIDERS, LASER_R, capsulesOf, segSeg, lastST, lineAt, PATTERNS, needToClear, planGroup, diffAt, standDev, STAND_TOL, RESET_COST } from './laser-core.js?v=5'
 import { buildLaserView } from './laser-view.js?v=6'
 

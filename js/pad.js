@@ -70,7 +70,7 @@ export function buildPad(store, onTap) {
       zone.style.width = (100 * (w.close - w.open)) / w.arrival + '%'
       lastWave = w
     }
-    const ready = w && !run.move && run.age < w.arrival
+    const ready = w && !run.hit
     const go = ready && run.age >= w.open && run.age <= w.close
     root.classList.toggle('go', !!go)
     root.classList.toggle('waiting', !ready)

@@ -177,7 +177,9 @@ export class ActionRun {
     this.buffers = [poseBuffer(), poseBuffer()]
     this.dodged = this.near = this.index = this.clock = 0
     this.pose = tracks.run[0]
-    this.age = this.pressed = 0
+    this.age = this.pressed = this.pressedC = 0
+    this.from = poseBuffer()
+    this.blendFrom = this.late = false
     this.move = this.wave = null
     this.beams = []
     this.hit = null
@@ -186,9 +188,14 @@ export class ActionRun {
     return Math.floor(this.distance)
   }
   tap(id) {
-    if (!MOVES.includes(id) || !this.wave || this.move || this.hit || this.age >= this.wave.arrival) return false
+    // 2026-12-22 本人「何回でも回避のボタン押せるように」: 技の途中でも、レーザーが通った後でも押せる。途中で押したら今の姿勢から次の技へつなぐ
+    if (!MOVES.includes(id) || !this.wave || this.hit) return false
+    this.blendFrom = !!this.move && this.clock - this.pressedC < RECOVER
+    if (this.blendFrom) { this.from.T.copy(this.pose.T); this.from.q.forEach((q, i) => q.copy(this.pose.q[i])) }
     this.move = id
     this.pressed = this.age
+    this.pressedC = this.clock
+    this.late = this.age >= this.wave.arrival
     return true
   }
   step() {
@@ -198,7 +205,9 @@ export class ActionRun {
     this.speed = speedAt(this.distance)
     this.distance += this.speed / 60
     const gait = this.tracks.run[Math.floor((this.distance % STRIDE) / STRIDE * this.tracks.run.length)]
-    this.pose = movingPose(this.buffers[this.clock % 2], gait, this.tracks[this.move], this.age + 1 - this.pressed)
+    const frame = this.clock - this.pressedC
+    if (this.move && frame >= RECOVER) this.move = null
+    this.pose = movingPose(this.buffers[this.clock % 2], this.blendFrom && frame < 8 ? this.from : gait, this.tracks[this.move], frame)
     if (!this.wave) {
       if (!this.bag.length) {
         this.level = Math.min(STAGES.length, this.level + 1)
@@ -206,6 +215,7 @@ export class ActionRun {
       }
       this.wave = planMove(this.tracks, this.bag.shift(), this.rand)
       this.previous = this.wave.id
+      this.late = false
       this.index++
       this.beams = beamsFor(this.wave.specs)
       this.age = 0
@@ -254,8 +264,9 @@ export class ActionRun {
     }
     if (rush) return 'rush'
     if (z < -4) this.beams.length = 0
-    if (relative >= w.gap && (!this.move || this.age - this.pressed >= RECOVER)) {
-      this.wave = this.move = null
+    // 技の途中でも、レーザーが通った後に押した技なら次の組を待たせない（押し続けて次の組を止められないように）。技はそのまま続く
+    if (relative >= w.gap && (!this.move || this.late)) {
+      this.wave = null
       this.passed = false
     }
   }
