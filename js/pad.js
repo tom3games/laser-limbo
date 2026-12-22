@@ -1,5 +1,5 @@
 // 自作のシルエット。赤い線がレーザー、青い弧が体の軌道。左右は画面基準。
-import { MOVES } from './moves.js?v=1'
+import { MOVES } from './moves.js?v=2'
 const wall = [
   18,
   10,

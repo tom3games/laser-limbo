@@ -1,6 +1,6 @@
 // レーザーの見た目（芯・光・予告の線・壁と床の照り返し・門と扉）。当たり判定は laser-core.js（見た目の光は判定にしない）
 import * as THREE from 'three'
-import { CW, CH, ZS, COLLIDERS } from './laser-core.js?v=4'
+import { CW, CH, ZS, COLLIDERS } from './laser-core.js?v=5'
 
 function glowTex() {
   const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d')
@@ -35,7 +35,8 @@ export function buildLaserView(scene) {
     const ends = [0, 1].map(() => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: GT, color: 0xff5a40, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false })); s.renderOrder = 7; g.add(s); return s })
     // 予告: 門の位置に細く点滅する線＋壁・床に体まで続く赤い筋（どの高さ・位置を通るか）
     const warnG = new THREE.BufferGeometry(); warnG.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6 * 3), 3))
-    const warn = new THREE.LineSegments(warnG, new THREE.LineBasicMaterial({ color: 0xff3b2a, transparent: true, opacity: 0.5, depthWrite: false, fog: false, toneMapped: false })); warn.renderOrder = 5; warn.visible = false; add(warn)
+    warnG.setAttribute('lineDistance', new THREE.BufferAttribute(new Float32Array(6),1))
+    const warn = new THREE.LineSegments(warnG, new THREE.LineDashedMaterial({ dashSize:.16, gapSize:.09, color: 0xff3b2a, transparent: true, opacity: 0.5, depthWrite: false, fog: false, toneMapped: false })); warn.frustumCulled=false; warn.renderOrder = 5; warn.visible = false; add(warn)
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: ST, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }))
     floor.rotation.x = -Math.PI / 2; floor.renderOrder = 4; floor.visible = false; add(floor)
     // 体の面の予告は約2pxの点線。手前の部位で隠さず、芯が来る直前に消す。
@@ -43,7 +44,11 @@ export function buildLaserView(scene) {
       map:dashes,transparent:true,side:THREE.DoubleSide,depthTest:false,depthWrite:false,toneMapped:false,fog:false,
     }))
     guide.renderOrder=8; guide.frustumCulled=false; add(guide)
-    lasers.push({ guide, g, core, glow, halo, ends, warn, floor })
+    const preview = guide.clone()
+    preview.material = guide.material.clone()
+    preview.material.depthTest = true
+    add(preview)
+    lasers.push({ preview, guide, g, core, glow, halo, ends, warn, floor })
   }
   // 照り返しの光は1つだけ（数を変えるとシェーダの作り直しで止まるので、常に置いて強さだけ変える）
   const light = add(new THREE.PointLight(0xff2a14, 0, 3.2, 1.6))
@@ -75,26 +80,51 @@ export function buildLaserView(scene) {
 
   let t = 0
   // L: [{ line:[x1,y1,x2,y2], z, phase:'warn'|'form'|'move'|'stop', u(0..1 形成), warnLine }]
-  function update(dt, list, gateGlow) {
+  function update(dt, list, gateGlow, run) {
+    const gateZ = run ? run.gateZ ?? 16 : ZS
+    gate.position.z = gateZ - ZS
+    // 発射後は枠を壁と天井に格納。通過時に体を隠さない。
+    const retract = Math.max(0, Math.min(1, (6 - gateZ) / 3))
+    gate.scale.set(1 + .24 * retract, 1 + .45 * retract, 1)
+    gate.visible = gateZ > 3 && (!run || !!run.wave || !run.clock)
+    for (const door of doors) door.visible = !run
+    if (run) hazard.visible = false
     t += dt
     let nearZ = 1e9, li = null
     for (let i = 0; i < POOL; i++) {
       const v = lasers[i], L = list[i]
-      v.guide.visible=!!L && (L.phase==='warn'||L.phase==='form'||(L.phase==='move' && L.z>1))
+      v.preview.visible = !!run && L?.phase === 'warn'
+      v.guide.visible=!!L && !L.decorative && (L.phase==='warn'||L.phase==='form'||(L.phase==='move' && L.z>1))
       if (v.guide.visible) {
         const [x,y,u,v2]=L.line
-        v.guide.position.set((x+u)/2,(y+v2)/2,0)
+        v.guide.position.set((x+u)/2,(y+v2)/2,run ? Math.min(1.45,L.z-.28) : 0)
         v.guide.rotation.z=Math.atan2(v2-y,u-x)
-        v.guide.scale.set(Math.hypot(u-x,v2-y),.018,1)
+        v.guide.scale.set(Math.hypot(u-x,v2-y),run ? .024 : .018,1)
+        if (v.preview.visible) {
+          v.preview.position.set((x+u)/2,(y+v2)/2,L.z-.18)
+          v.preview.rotation.z = v.guide.rotation.z
+          v.preview.scale.set(v.guide.scale.x,.054,1)
+        }
       }
       if (!L) { v.g.visible = v.warn.visible = v.floor.visible = false; continue }
       const [x1, y1, x2, y2] = L.line
       // 予告の筋: 門→体（z=-0.6）まで、線の両端を壁・床・天井に沿って
       v.warn.visible = L.phase === 'warn' || L.phase === 'form'
       if (v.warn.visible) {
-        const a = v.warn.geometry.attributes.position, z0 = ZS, z1 = -0.6
-        a.setXYZ(0, x1, y1, z0); a.setXYZ(1, x1, y1, z1); a.setXYZ(2, x2, y2, z0); a.setXYZ(3, x2, y2, z1); a.setXYZ(4, x1, y1, z0); a.setXYZ(5, x2, y2, z0)
-        a.needsUpdate = true; v.warn.material.opacity = L.phase === 'warn' ? 0.25 + 0.35 * (Math.sin(t * 18) > 0 ? 1 : 0.3) : 0.5
+        const a = v.warn.geometry.attributes.position, z0 = L.z, z1 = run ? .25 : -.6
+        // 壁や床と同一平面に置くと模様の下に消えるので少し内側へ。
+        for (let j=0; j<2; j++) {
+          const x = Math.max(-CW+.012,Math.min(CW-.012,L.line[2*j]))
+          const y = Math.max(.012,Math.min(CH-.012,L.line[2*j+1]))
+          a.setXYZ(2*j,x,y,z0)
+          a.setXYZ(2*j+1,x,y,z1)
+          a.setXYZ(4+j,x,y,z0)
+        }
+        a.needsUpdate = true
+        const d = v.warn.geometry.attributes.lineDistance
+        d.setX(1,z0-z1); d.setX(3,z0-z1); d.setX(5,Math.hypot(x1-x2,y1-y2))
+        d.needsUpdate = true
+        v.warn.material.opacity = run ? .9 : L.phase === 'warn' ? 0.25 + 0.35 * (Math.sin(t * 18) > 0 ? 1 : 0.3) : 0.5
       }
       const shown = L.phase !== 'warn'
       v.g.visible = shown
@@ -146,8 +176,8 @@ export function buildLaserView(scene) {
   geo.setIndex(ix)
   const ribbons=add(new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:0x66deff,transparent:true,opacity:.46,side:THREE.DoubleSide,depthWrite:false,blending:THREE.AdditiveBlending})))
   ribbons.frustumCulled=false
-  function trails(track,frame) {
-    ribbons.visible=!!track && !reduced.matches && frame>=5 && frame<track.length
+  function trails(track,frame,speed) {
+    ribbons.visible=!!track && !reduced.matches && frame>=5 && frame<64
     if (!ribbons.visible) return
     ends.forEach((k,i)=>{
       for (let j=0;j<=8;j++) {
@@ -155,11 +185,31 @@ export function buildLaserView(scene) {
         const a=track[Math.max(0,frame-j-1)].caps
         const dx=c[k]-a[k], dy=c[k+1]-a[k+1], d=Math.hypot(dx,dy)
         const w=Math.min(.027,d*.4)*(1-j/8)/(d||1)
-        points.setXYZ(i*18+j*2,c[k]+dy*w,c[k+1]-dx*w,c[k+2])
-        points.setXYZ(i*18+j*2+1,c[k]-dy*w,c[k+1]+dx*w,c[k+2])
+        points.setXYZ(i*18+j*2,c[k]+dy*w,c[k+1]-dx*w,c[k+2]-speed*j/60)
+        points.setXYZ(i*18+j*2+1,c[k]-dy*w,c[k+1]+dx*w,c[k+2]-speed*j/60)
       }
     })
     points.needsUpdate=true
   }
-  return { trails, update, setDoors, showHit, hideHit, gate, spark }
+  const shards = new THREE.BufferGeometry()
+  const streak = new THREE.BufferAttribute(new Float32Array(36*6),3)
+  shards.setAttribute('position',streak)
+  const burst = add(new THREE.LineSegments(shards,new THREE.LineBasicMaterial({
+    color:0xffc761,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false,
+  })))
+  burst.frustumCulled=false
+  function sparks(pt, age) {
+    burst.visible=!!pt && age < .58 && !reduced.matches
+    if (!burst.visible) return
+    burst.material.opacity=1-age/.58
+    for(let i=0;i<36;i++) {
+      const a=i*2.4, v=1.6+i%7*.5
+      for (let k=0;k<2;k++) {
+        const dt=Math.max(0,age-.05*k)
+        streak.setXYZ(i*2+k,pt[0]+Math.cos(a)*v*dt,Math.max(.01,pt[1]+(Math.sin(a)*v+1)*dt-4.9*dt*dt),pt[2]-(1+i%5)*dt)
+      }
+    }
+    streak.needsUpdate=true
+  }
+  return { sparks, trails, update, setDoors, showHit, hideHit, gate, spark }
 }

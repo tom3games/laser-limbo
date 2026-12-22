@@ -1,12 +1,13 @@
 // 表示・カメラ・入力。技とラボで共通の Body を読む。ゲームの進行とレーザーは game.js
 import * as THREE from 'three'
-import { frameAction } from './framing.js?v=1'
-import { Body, NODES, N, HANDLES, BOUNDS } from './body.js?v=6'
-import JA from './lang-ja.js?v=5'
-import { buildRoom } from './room.js?v=1'
-import EN from './lang-en.js?v=5'
-import KO from './lang-ko.js?v=3'
-import { createGame } from './game.js?v=5'
+import { STRIDE } from './moves.js?v=2'
+import { frameAction } from './framing.js?v=2'
+import { Body, NODES, N, HANDLES, BOUNDS } from './body.js?v=7'
+import JA from './lang-ja.js?v=6'
+import { buildRoom, buildCorridor } from './room.js?v=2'
+import EN from './lang-en.js?v=6'
+import KO from './lang-ko.js?v=4'
+import { createGame } from './game.js?v=6'
 
 const qs = new URLSearchParams(location.search)
 const store = { get(k) { try { return localStorage.getItem(k) } catch (e) { return null } }, set(k, v) { try { localStorage.setItem(k, v) } catch (e) {} } }
@@ -24,7 +25,7 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPrefere
 renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x151a21); scene.fog = new THREE.Fog(0x151a21, 9, 22)
-const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 60)
+const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 96)
 scene.add(new THREE.HemisphereLight(0xe9f0ff, 0x3a3f47, 1.25))
 const sun = new THREE.DirectionalLight(0xffffff, 1.9); sun.position.set(1.6, 4.2, -2.4); sun.castShadow = true
 sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -1.4, right: 1.4, top: 1.6, bottom: -1.2, near: 0.5, far: 9 }); sun.shadow.bias = -0.0006
@@ -40,50 +41,54 @@ function panelTex(base, line, w, h, cols, rows) {
 }
 const CW = 1.05, CH = 2.5, Z0 = -9, Z1 = 18
 // カメラは通路の外（+X 側）にいる。+X の壁はガラスにして「観察室から見ている」形にし、床と天井を観察室へ延ばす（外の何も無い所を見せない）
+const lab = new THREE.Group()
+scene.add(lab)
+const corridor = buildCorridor(scene, CW)
+const runFog = new THREE.Fog(0x1b394c, 11, 37), labFog = scene.fog
 const OX = 9, TALL = 7 // 観察室の幅、上から見た時に外が見えない壁の高さ
 {
   const ft = panelTex('#5d646d', '#3f454d', 256, 256, 2, 2); ft.repeat.set(2, (Z1 - Z0) / 1.05)
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(CW * 2, Z1 - Z0), new THREE.MeshStandardMaterial({ map: ft, metalness: 0.55, roughness: 0.42 }))
-  floor.rotation.x = -Math.PI / 2; floor.position.z = (Z0 + Z1) / 2; floor.receiveShadow = true; scene.add(floor)
+  floor.rotation.x = -Math.PI / 2; floor.position.z = (Z0 + Z1) / 2; floor.receiveShadow = true; lab.add(floor)
   // 観察室の床（暗く・艶を落とす）
   const ot = panelTex('#2c3138', '#23272d', 256, 256, 1, 1); ot.repeat.set(OX / 1.2, (Z1 - Z0) / 1.2)
   const of = new THREE.Mesh(new THREE.PlaneGeometry(OX, Z1 - Z0), new THREE.MeshStandardMaterial({ map: ot, metalness: 0.2, roughness: 0.7 }))
-  of.rotation.x = -Math.PI / 2; of.position.set(CW + OX / 2, -0.002, (Z0 + Z1) / 2); scene.add(of)
+  of.rotation.x = -Math.PI / 2; of.position.set(CW + OX / 2, -0.002, (Z0 + Z1) / 2); lab.add(of)
   const wt = panelTex('#c9ced4', '#a9afb7', 256, 512, 1, 2); wt.repeat.set((Z1 - Z0) / 1.6, 1)
   // 奥の壁（-X）。天井より上も伸ばして、上から見た時に外が抜けないようにする
   const wall = new THREE.Mesh(new THREE.PlaneGeometry(Z1 - Z0, CH), new THREE.MeshStandardMaterial({ map: wt, roughness: 0.8 }))
-  wall.rotation.y = Math.PI / 2; wall.position.set(-CW, CH / 2, (Z0 + Z1) / 2); wall.receiveShadow = true; scene.add(wall)
+  wall.rotation.y = Math.PI / 2; wall.position.set(-CW, CH / 2, (Z0 + Z1) / 2); wall.receiveShadow = true; lab.add(wall)
   const upper = new THREE.Mesh(new THREE.PlaneGeometry(Z1 - Z0, TALL - CH), new THREE.MeshStandardMaterial({ color: 0x3a4048, roughness: 0.9 }))
-  upper.rotation.y = Math.PI / 2; upper.position.set(-CW, (TALL + CH) / 2, (Z0 + Z1) / 2); scene.add(upper)
+  upper.rotation.y = Math.PI / 2; upper.position.set(-CW, (TALL + CH) / 2, (Z0 + Z1) / 2); lab.add(upper)
   const darkM = new THREE.MeshStandardMaterial({ color: 0x2b3038, roughness: 0.6, metalness: 0.3 })
-  for (const s of [1, -1]) { const strip = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.06, Z1 - Z0), darkM); strip.position.set(s * (CW - 0.015), 0.03, (Z0 + Z1) / 2); scene.add(strip) }
+  for (const s of [1, -1]) { const strip = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.06, Z1 - Z0), darkM); strip.position.set(s * (CW - 0.015), 0.03, (Z0 + Z1) / 2); lab.add(strip) }
   // ガラスの壁（+X）と上下の枠。縦の枠は人物の前に掛からない遠くだけ
   const glass = new THREE.Mesh(new THREE.PlaneGeometry(Z1 - Z0, CH - 0.06), new THREE.MeshStandardMaterial({ color: 0xbfd6e6, transparent: true, opacity: 0.07, roughness: 0.05, metalness: 0.2, depthWrite: false, side: THREE.DoubleSide }))
-  glass.rotation.y = -Math.PI / 2; glass.position.set(CW, CH / 2, (Z0 + Z1) / 2); glass.renderOrder = 2; scene.add(glass)
+  glass.rotation.y = -Math.PI / 2; glass.position.set(CW, CH / 2, (Z0 + Z1) / 2); glass.renderOrder = 2; lab.add(glass)
   // ガラスの上の枠は人物の前に掛からない遠くだけ（遊ぶ時のカメラは枠より上から見下ろすので、全長だと人物に帯が掛かる）
-  for (const [za, zb] of [[Z0, -6], [5, Z1]]) { const hf = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, zb - za), darkM); hf.position.set(CW + 0.03, CH - 0.08, (za + zb) / 2); scene.add(hf) }
+  for (const [za, zb] of [[Z0, -6], [5, Z1]]) { const hf = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, zb - za), darkM); hf.position.set(CW + 0.03, CH - 0.08, (za + zb) / 2); lab.add(hf) }
   for (let z = Z0 + 1.5; z < Z1; z += 3.2) {
     if (z > -6 && z < 5) continue
-    const m = new THREE.Mesh(new THREE.BoxGeometry(0.06, CH, 0.06), darkM); m.position.set(CW + 0.02, CH / 2, z); scene.add(m)
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.06, CH, 0.06), darkM); m.position.set(CW + 0.02, CH / 2, z); lab.add(m)
   }
   // 天井: 観察室まで続ける。下からの光が無く真っ黒になるので少し自分で光らせる
   const ceilM = new THREE.MeshStandardMaterial({ color: 0x9aa1a9, roughness: 0.9, emissive: 0x2c3138 })
   const ceil = new THREE.Mesh(new THREE.PlaneGeometry(CW * 2, Z1 - Z0), ceilM)
-  ceil.rotation.x = Math.PI / 2; ceil.position.set(0, CH, (Z0 + Z1) / 2); scene.add(ceil)
+  ceil.rotation.x = Math.PI / 2; ceil.position.set(0, CH, (Z0 + Z1) / 2); lab.add(ceil)
   const oc = new THREE.Mesh(new THREE.PlaneGeometry(OX, Z1 - Z0), new THREE.MeshStandardMaterial({ color: 0x3a4048, roughness: 0.9, emissive: 0x15181c }))
-  oc.rotation.x = Math.PI / 2; oc.position.set(CW + OX / 2, CH + 0.3, (Z0 + Z1) / 2); scene.add(oc)
+  oc.rotation.x = Math.PI / 2; oc.position.set(CW + OX / 2, CH + 0.3, (Z0 + Z1) / 2); lab.add(oc)
   // 照明は下向きの面だけ（上から見るカメラでは消えて邪魔をしない）
   const lampM = new THREE.MeshBasicMaterial({ color: 0xf4f8ff })
-  for (let z = Z0 + 1; z < Z1; z += 2.4) { const l = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 1.1), lampM); l.rotation.x = Math.PI / 2; l.position.set(0, CH - 0.004, z); scene.add(l) }
+  for (let z = Z0 + 1; z < Z1; z += 2.4) { const l = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 1.1), lampM); l.rotation.x = Math.PI / 2; l.position.set(0, CH - 0.004, z); lab.add(l) }
   // 突き当たり（通路の扉＋観察室の奥の壁）と観察室の外側の壁
   const door = new THREE.Mesh(new THREE.PlaneGeometry(CW * 2, CH), new THREE.MeshStandardMaterial({ color: 0x3b4149, roughness: 0.6, metalness: 0.4 }))
-  door.position.set(0, CH / 2, Z1 - 0.01); door.rotation.y = Math.PI; scene.add(door)
+  door.position.set(0, CH / 2, Z1 - 0.01); door.rotation.y = Math.PI; lab.add(door)
   const endM = new THREE.MeshStandardMaterial({ color: 0x23272d, roughness: 0.9 })
-  const end = new THREE.Mesh(new THREE.PlaneGeometry(OX + CW * 2, TALL), endM); end.position.set(OX / 2, TALL / 2, Z1); end.rotation.y = Math.PI; scene.add(end)
-  const side = new THREE.Mesh(new THREE.PlaneGeometry(Z1 - Z0, TALL), endM); side.rotation.y = -Math.PI / 2; side.position.set(CW + OX, TALL / 2, (Z0 + Z1) / 2); scene.add(side)
+  const end = new THREE.Mesh(new THREE.PlaneGeometry(OX + CW * 2, TALL), endM); end.position.set(OX / 2, TALL / 2, Z1); end.rotation.y = Math.PI; lab.add(end)
+  const side = new THREE.Mesh(new THREE.PlaneGeometry(Z1 - Z0, TALL), endM); side.rotation.y = -Math.PI / 2; side.position.set(CW + OX, TALL / 2, (Z0 + Z1) / 2); lab.add(side)
 }
 
-const room = buildRoom(scene, { CW, CH, Z0, Z1, OX }) // 観察室の作り込み（js/room.js）
+const room = buildRoom(lab, { CW, CH, Z0, Z1, OX }) // 観察室の作り込み（js/room.js）
 
 // ---------------------------------------------------------------- 人（カプセルの簡易人体）
 const body = new Body()
@@ -131,7 +136,33 @@ torsoG.setAttribute('position', torsoP)
   torsoG.setIndex(idx)
   torsoG.addGroup(0, torsoG.userData.split, 0); torsoG.addGroup(torsoG.userData.split, idx.length - torsoG.userData.split, 1)
 }
-const torso = new THREE.Mesh(torsoG, [M.pants, M.shirt]); torso.castShadow = true; torso.frustumCulled = false; rig.add(torso)
+// 観察室の被験者番号をシャツの背面に。体を反らしても同じ頂点に沿って曲がる。
+const jersey = M.shirt.clone()
+{
+  const fabric = document.createElement('canvas')
+  fabric.width = fabric.height = 512
+  const ctx = fabric.getContext('2d')
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(0,0,512,512)
+  ctx.fillStyle = '#102641'
+  ctx.fillRect(0,38,512,36)
+  ctx.fillRect(0,450,512,14)
+  ctx.fillRect(125,104,262,194)
+  ctx.fillStyle = '#15e2ff'
+  ctx.fillRect(0,62,512,12)
+  ctx.fillRect(125,289,262,14)
+  ctx.fillStyle = '#ffffff'
+  ctx.font = '900 164px sans-serif'
+  ctx.textAlign = 'center'
+  ctx.fillText('07',256,257)
+  jersey.map = new THREE.CanvasTexture(fabric)
+  jersey.map.colorSpace = THREE.SRGBColorSpace
+  const uv = new THREE.BufferAttribute(new Float32Array(torsoP.count*2),2)
+  for(let r=0;r<T_ROWS;r++) for(let j=0;j<T_SEG;j++)
+    uv.setXY(r*T_SEG+j, j<=T_SEG/2 ? 1-2*j/T_SEG : 0, (r-12)/19)
+  torsoG.setAttribute('uv',uv)
+}
+const torso = new THREE.Mesh(torsoG, [M.pants, jersey]); torso.castShadow = true; torso.frustumCulled = false; rig.add(torso)
 const TC = TR.map(() => new THREE.Vector3()), TQ = TR.map(() => new THREE.Quaternion())
 const _tq = new THREE.Quaternion(), _tc = new THREE.Vector3(), _tv = new THREE.Vector3()
 const crom = (p0, p1, p2, p3, t) => { const t2 = t * t, t3 = t2 * t; return 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3) }
@@ -223,25 +254,51 @@ const LOOK = new THREE.Vector3(0, 1.02, 0)
 const FIT = []; for (const x of [-0.95, 0.95]) for (const y of [-0.02, 2.25]) for (const z of [-0.6, 0.6]) FIT.push(new THREE.Vector3(x, y, z))
 let VW = 1, VH = 1, framing=''
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+const baseCamera = new THREE.Vector3(), baseRotation = new THREE.Quaternion()
+function cameraMode() {
+  return ['intro','play','dying'].includes(game.mode) ? 'play' : game.mode
+}
 function actionCamera() {
-  const title=game.mode==='title', playing=!$('#pad').hidden
-  const type=title?'title':playing?'play':'other'
-  if (type!==framing) placeCamera()
-  if (!playing || reduced.matches) return
-  const r=game.G.action
-  const t=r?.move ? (r.age-r.pressed-35)/17 : 1
-  const zoom=1+.048*(1+Math.cos(Math.PI*Math.min(1,Math.abs(t))))/2
-  if (camera.zoom!==zoom) { camera.zoom=zoom; camera.updateProjectionMatrix() }
+  if (cameraMode() !== framing) placeCamera()
+  const r = game.G.action
+  if (!r) return
+  corridor.scroll(r.distance)
+  camera.position.copy(baseCamera)
+  camera.quaternion.copy(baseRotation)
+  if (!reduced.matches) {
+    const stride = r.distance * Math.PI * 2 / STRIDE
+    const dying = game.mode === 'dying'
+    const pulse = dying ? Math.exp(-5 * game.G.phaseT) * 3 :
+      r.wave ? Math.max(0, 1 - Math.abs(r.age - r.wave.arrival - 2) / 13) : 0
+    const t = dying ? game.G.phaseT * 60 : r.clock
+    camera.position.x += .014 * Math.sin(stride) + pulse * .021 * Math.sin(t * 1.71)
+    camera.position.y += .017 * Math.sin(2 * stride) + pulse * .018 * Math.sin(t * 2.1)
+    camera.rotateZ(.009 * pulse * Math.sin(t * .84))
+  }
+  // 被弾後は体が手前に飛ぶ分だけ引いて着地点を追う。
+  if (game.mode === 'dying' || game.mode === 'result') {
+    const u = Math.min(1, Math.max(0, (game.G.phaseT-.14) / .65))
+    camera.position.z -= 1.7 * u
+    camera.rotateX(-.07 * u)
+  }
+  camera.updateMatrixWorld()
 }
 function placeCamera() {
+  framing = cameraMode()
+  if (framing === 'how' || framing === 'result') return
   camera.zoom=1
   camera.clearViewOffset()
-  const title=game.mode==='title', playing=!$('#pad').hidden
-  framing=title?'title':playing?'play':'other'
-  if (title || playing) {
-    const top=$(title?'#tLead':'#topPlay').getBoundingClientRect().bottom
-    const bottom=$(title?'#tBest':'#pad').getBoundingClientRect().top
-    frameAction(camera,game.tracks,VW,VH,top,bottom,title)
+  lab.visible = framing === 'practice'
+  corridor.root.visible = !lab.visible
+  scene.fog = lab.visible ? labFog : runFog
+  if (!lab.visible) {
+    const title = framing === 'title'
+    if (title) corridor.scroll(0)
+    const top = $(title ? '#tLead' : '#topPlay').getBoundingClientRect().bottom
+    const bottom = $(title ? '#tBest' : '#pad').getBoundingClientRect().top
+    frameAction(camera, game.tracks, VW, VH, top, bottom, title)
+    baseCamera.copy(camera.position)
+    baseRotation.copy(camera.quaternion)
     return
   }
   const c = CAMS[camKey], az = c.az * Math.PI / 180, el = c.el * Math.PI / 180
@@ -416,7 +473,7 @@ function frame(now) {
   game.frame(dt)
   events()
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) toast('') }
-  room.update(dt, body)
+  if (game.mode === 'practice') room.update(dt, body)
   draw(); requestAnimationFrame(frame)
 }
 document.addEventListener('visibilitychange', () => { last = performance.now(); acc = 0 })
@@ -425,13 +482,15 @@ const game = createGame({ THREE, scene, body, room, renderer, canvas, store, T, 
 resize(); applyText(); syncRig(); draw(); requestAnimationFrame(frame)
 if (window.ResizeObserver) {
   const layout=new ResizeObserver(()=>requestAnimationFrame(placeCamera))
-  for (const id of ['#pad','#tLead','#tBest','.tsp']) layout.observe($(id))
+  for (const id of ['#pad','#tLead','#tBest','.tsp','#topPlay']) layout.observe($(id))
+  const ads = new MutationObserver(() => requestAnimationFrame(placeCamera))
+  ads.observe($('#vTitle .wrap'), {childList:true})
 }
 { const l = $('#loading'); l.style.opacity = 0; l.style.pointerEvents = 'none'; setTimeout(() => { l.hidden = true }, 450) }
 
 // ---------------------------------------------------------------- 検査用の窓口
 window.LL = {
-  body, camera, scene, renderer, THREE, N, HANDLES, CAMS, ptrs, room, game,
+  body, camera, scene, renderer, THREE, N, HANDLES, CAMS, ptrs, room, corridor, game,
   get camKey() { return camKey }, setCam(k) { camKey = k; placeCamera(); draw() },
   pause(b = true) { paused = b }, step(n = 1) { for (let i = 0; i < n; i++) simStep(); events(); draw() }, sim(n = 1) { for (let i = 0; i < n; i++) { simStep(); if (body.events.length) events() } }, // 描かずに進める（検査用）
   // 描画のコマ間隔 frameDt で sec 秒ぶん進める（fps 差の検査用。毎コマ input(t) を呼んでから進める）

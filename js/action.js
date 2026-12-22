@@ -1,6 +1,6 @@
 // 通常モード。画面・音・実時間に依存しない。予告、入力、接触も同じ60 Hzの時計。
-import { MOVES } from './moves.js?v=1'
-import { ZS, lineAt, COLLIDERS, LASER_R, NEAR, segSeg, lastST, hitInfo } from './laser-core.js?v=4'
+import { MOVES, movingPose, poseBuffer, STRIDE, RECOVER } from './moves.js?v=2'
+import { ZS, lineAt, COLLIDERS, LASER_R, NEAR, segSeg, lastST, hitInfo } from './laser-core.js?v=5'
 
 const H = (y) => ({ k: 'h', y }),
   V = (x) => ({ k: 'v', x }),
@@ -76,28 +76,34 @@ function candidates(id, level, n) {
   const sets = []
   for (const k of [-1, 0, 1]) {
     const h = k * 0.035
+    const tight = level === 6
     if (id === 'left' || id === 'right') {
       const s = id === 'left' ? 1 : -1
-      sets.push([easy ? V(-s * (0.12 + h)) : D(1, s * (78 + 3 * k), -0.04 * s), V(-s * (0.49 + h)), H(0.11)])
+      sets.push([easy ? V(-s * (0.12 + h)) : D(1, s * (78 + 3 * k), -0.04 * s), V(-s * (0.49 + h)), H(0.11), H((tight ? .386 : .31) + h * .28)])
     } else if (id === 'limbo') {
-      sets.push([H((easy ? 1.54 : level === 3 ? 1.46 : 1.36) + h), D(0.1, 49 + 2 * k, 0.53), D(1.57 + h, -23 + 2 * k)])
+      sets.push([H((easy ? 1.54 : level === 3 ? 1.46 : 1.36) + h), D(0.1, 49 + 2 * k, 0.53), D(1.57 + h, -23 + 2 * k), H((tight ? 1.045 : 1.16) + h * .3)])
     } else if (id === 'slide') {
-      sets.push([H((easy ? 1.45 : 0.74) + h), easy ? D(1.55, -18 + 2 * k) : H(1.28 + h), D(1.62, 29 + 3 * k)])
+      sets.push([H((easy ? 1.45 : 0.74) + h), easy ? D(1.55, -18 + 2 * k) : H(1.28 + h), D(1.62, 29 + 3 * k), H((tight ? .408 : .5) + h * .18)])
     } else if (id === 'split') {
-      sets.push([H((easy ? 0.17 : 0.36) + h), easy ? D(0.236 + k * 0.009, 4) : H((level === 4 ? 1.1 : 0.91) + h), D(0.63 + h, -12)])
+      sets.push([H((easy ? 0.39 : 0.36) + h), easy ? D(0.18 + k * 0.009, 4) : H((level >= 4 ? 1.1 : 0.91) + h), D(0.63 + h, -12), H((tight ? 1.265 : 1.2) + h * .45)])
     } else if (id === 'flip') {
-      sets.push([H(0.46 + h), V(0.73 + h), V(-0.78 + h)])
+      sets.push([H(0.46 + h), V(0.73 + h), V(-0.78 + h), H((tight ? 1.25 : 1.1) + h)])
     }
   }
   return sets.map((set) => set.slice(0, n))
 }
+// 予告、発射から到達、緑の片幅、通過後の最短間隔はすべて60Hzのコマ数。
+const opening = ['limbo', 'split', 'slide', 'left', 'right', 'limbo']
+const pairs = ['slide', 'right', 'limbo', 'split', 'left', 'slide', 'left', 'right']
 export const STAGES = [
-  ['limbo', 'split', 'slide', 'left', 'right', 'limbo'],
-  ['slide', 'right', 'limbo', 'split', 'left', 'slide', 'left', 'right'],
-  ['limbo', 'slide', 'flip', 'split'],
-  MOVES,
+  { ids: opening, n: 1, warning: 48, flight: 100, half: 19, gap: 49 },
+  { ids: pairs, n: 2, warning: 37, flight: 85, half: 19, gap: 44 },
+  { ids: ['limbo', 'slide', 'flip', 'split'], n: 2, warning: 32, flight: 68, half: 16, gap: 39 },
+  { ids: MOVES, n: 3, warning: 24, flight: 57, half: 10, gap: 34 },
+  { ids: MOVES, n: 4, warning: 21, flight: 49, half: 8, gap: 29 },
+  { ids: MOVES, n: 4, warning: 18, flight: 44, half: 6, gap: 24 },
 ]
-const flights = [112, 94, 74, 57]
+const tightCenter = { left: 30, right: 30, flip: 43, limbo: 35, split: 35, slide: 40 }
 function shuffle(list, rand) {
   for (let i = list.length - 1; i > 0; i--) {
     const j = Math.floor(rand() * (i + 1))
@@ -105,28 +111,26 @@ function shuffle(list, rand) {
   }
   return list
 }
-export function schedule(rand = Math.random) {
-  const order = []
-  STAGES.forEach((ids, i) => {
-    const remaining = ids.slice()
-    while (remaining.length) {
-      // 同じ技が最後に2枚残る場合は先に1枚使う。
-      const must = remaining.find((id) => remaining.filter((m) => m === id).length > remaining.length / 2)
-      const choices = remaining.filter((id) => id !== order[order.length - 1]?.id)
-      const id = order.length === 0 ? 'limbo' : must || choices[Math.floor(rand() * choices.length)]
-      remaining.splice(remaining.indexOf(id), 1)
-      order.push({ id, level: i + 1, n: i === 0 ? 1 : i === 3 ? 3 : 2 })
-    }
-  })
-  return order
+// 導入後は6技ずつ補充。袋の境目でも同じ技を連続させない。
+function refill(level, previous, rand) {
+  const remaining = STAGES[level - 1].ids.slice(), bag = []
+  while (remaining.length) {
+    const must = remaining.find(id => remaining.filter(m => m === id).length > remaining.length / 2)
+    const choices = remaining.filter(id => id !== previous)
+    const id = !previous ? 'limbo' : must || choices[Math.floor(rand() * choices.length)]
+    remaining.splice(remaining.indexOf(id), 1)
+    bag.push({ id, level })
+    previous = id
+  }
+  return bag
 }
 
 // 一つの技で通る「連続した押しどき」を実際に動かして調べる。lead は到達の何コマ前に押すか。
 // 時間切れや無敵フラグは無い。範囲外も当たり方は体だけで決まる。
 const windows = new WeakMap()
-export function planMove(tracks, { id, level, n }, rand = Math.random) {
-  const flight = flights[level - 1],
-    arrival = flight + FORM + [56, 42, 32, 23][level - 1]
+export function planMove(tracks, { id, level }, rand = Math.random) {
+  const { n, flight, warning, half, gap } = STAGES[level - 1]
+  const arrival = flight + FORM + warning
   if (!windows.has(tracks)) windows.set(tracks, new Map())
   const cache = windows.get(tracks)
   for (const specs of shuffle(candidates(id, level, n), rand)) {
@@ -134,19 +138,21 @@ export function planMove(tracks, { id, level, n }, rand = Math.random) {
     if (cache.has(key)) return cache.get(key)
     if (!hitInfo(tracks[id][0].caps, specs).core) continue
     const safe = (t) => clears(tracks[id], specs, flight, t, 0.016)
-    const center = id === 'slide' ? 37 : id === 'flip' ? 33 : 35
+    const center = level >= 5
+      ? tightCenter[id]
+      : id === 'slide' ? 37 : id === 'flip' ? 33 : 35
     if (!safe(center)) continue
     let early = center,
       late = center
-    const half = level <= 2 ? 19 : level === 3 ? 16 : 10
     while (early < center + half && safe(early + 1)) early++
     while (late > center - half && safe(late - 1)) late--
-    if (early - late < 9) continue
+    if (early - late < (level >= 5 ? 5 : 9)) continue
     const wave = {
       id,
       level,
       specs,
       arrival,
+      gap,
       flight,
       open: arrival - early,
       close: arrival - late,
@@ -158,46 +164,72 @@ export function planMove(tracks, { id, level, n }, rand = Math.random) {
   throw Error('No safe passage for ' + id + ' / ' + level)
 }
 
+// 走者を原点にした座標系。発射前の門は床と同速、発射後の光は相対速度で迫る。
+const speedAt = distance => 5.2 + 3.4 * (1 - Math.exp(-distance / 380))
 export class ActionRun {
   constructor(tracks, rand = Math.random) {
     this.tracks = tracks
     this.rand = rand
-    this.order = schedule(rand)
-    this.total = this.order.reduce((s, r) => s + r.n, 0)
+    this.bag = []
+    this.level = 0
+    this.distance = 0
+    this.speed = speedAt(0)
+    this.buffers = [poseBuffer(), poseBuffer()]
     this.dodged = this.near = this.index = this.clock = 0
-    this.pose = tracks.limbo[0]
-    this.wave = null
+    this.pose = tracks.run[0]
+    this.age = this.pressed = 0
+    this.move = this.wave = null
     this.beams = []
     this.hit = null
-    this.clear = false
+  }
+  get meters() {
+    return Math.floor(this.distance)
   }
   tap(id) {
-    if (!MOVES.includes(id) || !this.wave || this.move || this.hit || this.clear || this.age >= this.wave.arrival) return false
+    if (!MOVES.includes(id) || !this.wave || this.move || this.hit || this.age >= this.wave.arrival) return false
     this.move = id
     this.pressed = this.age
     return true
   }
   step() {
-    if (this.hit || this.clear) return
+    if (this.hit) return
     this.clock++
+    const prev = this.pose
+    this.speed = speedAt(this.distance)
+    this.distance += this.speed / 60
+    const gait = this.tracks.run[Math.floor((this.distance % STRIDE) / STRIDE * this.tracks.run.length)]
+    this.pose = movingPose(this.buffers[this.clock % 2], gait, this.tracks[this.move], this.age + 1 - this.pressed)
     if (!this.wave) {
-      this.wave = planMove(this.tracks, this.order[this.index++], this.rand)
+      if (!this.bag.length) {
+        this.level = Math.min(STAGES.length, this.level + 1)
+        this.bag = refill(this.level, this.previous, this.rand)
+      }
+      this.wave = planMove(this.tracks, this.bag.shift(), this.rand)
+      this.previous = this.wave.id
+      this.index++
       this.beams = beamsFor(this.wave.specs)
       this.age = 0
+      this.launchDistance = this.distance
+      for (let i = 0; i < this.wave.arrival - this.wave.flight; i++)
+        this.launchDistance += speedAt(this.launchDistance) / 60
+      this.gateZ = ZS + this.launchDistance - this.distance
+      for (const b of this.beams) b.z = this.gateZ
       return 'warn'
     }
-    const w = this.wave,
-      prev = this.pose
+    const w = this.wave
     this.age++
     const relative = this.age - w.arrival,
       speed = ZS / w.flight
-    if (this.move) this.pose = at(this.tracks[this.move], this.age - this.pressed)
+    this.gateZ = ZS + this.launchDistance - this.distance
     const z = -relative * speed
-    if (relative <= -w.flight - FORM) return
+    if (relative <= -w.flight - FORM) {
+      for (const b of this.beams) b.z = this.gateZ
+      return
+    }
     for (const b of this.beams) {
       b.phase = relative < -w.flight ? 'form' : 'move'
       b.u = Math.min(1, (relative + w.flight + FORM) / FORM)
-      b.z = Math.min(ZS, z)
+      b.z = relative < -w.flight ? this.gateZ : z
     }
     if (relative === -w.flight - FORM + 1) return 'form'
     if (relative === -w.flight) return 'move'
@@ -205,6 +237,7 @@ export class ActionRun {
     if (!this.passed) {
       const hit = sweep(prev.caps, this.pose.caps, this.beams, z + speed, z)
       if (hit) {
+        this.distance -= (1 - hit.f) * this.speed / 60
         this.hit = { ...hit, previous: prev, part: COLLIDERS[hit.i].part }
         for (const b of this.beams) {
           b.z = hit.pt[2]
@@ -221,14 +254,9 @@ export class ActionRun {
     }
     if (rush) return 'rush'
     if (z < -4) this.beams.length = 0
-    if (
-      relative >= Math.max(48, Math.ceil(0.42 * w.flight)) &&
-      (!this.move || this.age - this.pressed >= this.tracks[this.move].length - 1)
-    ) {
+    if (relative >= w.gap && (!this.move || this.age - this.pressed >= RECOVER)) {
       this.wave = this.move = null
       this.passed = false
-      this.clear = this.index === this.order.length
-      if (this.clear) return 'clear'
     }
   }
 }

@@ -1,9 +1,9 @@
 // ゲームの進行（タイトル→遊び方→開始の演出→レーザー→結果）・ラボの当たり判定・音・画面。
-import { ActionRun } from './action.js?v=1'
-import { bakeMoves, applyPose, knockback } from './moves.js?v=1'
-import { icons, buildPad } from './pad.js?v=1'
-import { ZS, Z_END, NEAR, NC, COLLIDERS, LASER_R, capsulesOf, segSeg, lastST, lineAt, PATTERNS, needToClear, planGroup, diffAt, standDev, STAND_TOL, RESET_COST } from './laser-core.js?v=4'
-import { buildLaserView } from './laser-view.js?v=5'
+import { ActionRun } from './action.js?v=2'
+import { bakeMoves, applyPose, knockback } from './moves.js?v=2'
+import { icons, buildPad } from './pad.js?v=2'
+import { ZS, Z_END, NEAR, NC, COLLIDERS, LASER_R, capsulesOf, segSeg, lastST, lineAt, PATTERNS, needToClear, planGroup, diffAt, standDev, STAND_TOL, RESET_COST } from './laser-core.js?v=5'
+import { buildLaserView } from './laser-view.js?v=6'
 
 const $ = s => document.querySelector(s)
 const S = () => (typeof Snd !== 'undefined' ? Snd : null)
@@ -13,7 +13,7 @@ const GROUP = p => p // 部位の分け（頭・胸・腰・右肩・右腕・�
 export function createGame(o) {
   const { THREE, scene, body, room, renderer, canvas, store } = o
   const view = buildLaserView(scene)
-  const sfx = { warn: 'snd/warn.mp3', form: 'snd/form.mp3', pass: 'snd/pass.mp3', zap: 'snd/zap.mp3', boot: 'snd/boot.mp3', count: 'snd/count.mp3', dodge: 'snd/dodge.mp3', near: 'snd/near.mp3', door: 'snd/door.mp3', thud: 'snd/thud.mp3', clear: 'snd/clear.mp3', over: 'snd/over.mp3', cloth: 'snd/cloth.mp3', grunt: ['snd/grunt_01.mp3', 'snd/grunt_02.mp3', 'snd/grunt_03.mp3'] }
+  const sfx = { warn: 'snd/warn.mp3', form: 'snd/form.mp3', pass: 'snd/pass.mp3', zap: 'snd/zap.mp3', boot: 'snd/boot.mp3', count: 'snd/count.mp3', dodge: 'snd/dodge.mp3', near: 'snd/near.mp3', thud: 'snd/thud.mp3', over: 'snd/over.mp3', cloth: 'snd/cloth.mp3', grunt: ['snd/grunt_01.mp3', 'snd/grunt_02.mp3', 'snd/grunt_03.mp3'] }
   S()?.def(sfx)
   const play = (k, opt) => S()?.play(k, opt)
   let muted = store.get('ll_mute') === '1'; S()?.setMute(muted)
@@ -30,7 +30,11 @@ export function createGame(o) {
   let beamOn = false
   function beamSound() {
     const s = S(); if (!s || !s.ctx) return
-    let c = -1; for (const L of G.lasers) if (L.phase === 'form') c = Math.max(c, 0); else if (L.phase === 'move' && L.z > -1.5) c = Math.max(c, 1 - Math.min(1, Math.max(0, L.z / ZS)))
+    let c = -1
+    if (!G.paused) for (const L of G.lasers) {
+      if (L.phase === 'form') c = Math.max(c, 0)
+      else if (L.phase === 'move' && L.z > -1.5) c = Math.max(c, 1 - Math.min(1, Math.max(0, L.z / ZS)))
+    }
     if (c >= 0 && !beamOn) { beamOn = true; if (!s.loops.beam) s.loop('beam', 'snd/beam.wav', 0.0001, 0.05) }
     const l = s.loops.beam; if (!l || !l.node) return
     const t = s.now(), gain = c < 0 ? 0.0001 : VOL.beamMin + (VOL.beamMax - VOL.beamMin) * Math.pow(c, 1.5), rate = c < 0 ? 0.6 : 0.72 + 0.5 * c
@@ -40,11 +44,12 @@ export function createGame(o) {
 
   // ---------------------------------------------------------------- 状態
   const G = {
-    mode: 'title', paused: false, t: 0, phaseT: 0, action: null, idx: 0, groups: [], lasers: [], dodged: 0, near: 0, total: 0, lv: 1,
+    mode: 'title', paused: false, t: 0, phaseT: 0, action: null, idx: 0, groups: [], lasers: [], dodged: 0, near: 0, meters: 0, lv: 1,
     hit: null, introLen: 0, shotWanted: false, shot: '', howSeen: false, howFor: 'play', howPage: 0, holdBody: false, best: null, result: null, practiceLaser: false,
     stats: { hits: 0, passes: 0, samples: 0 },
   }
-  try { G.best = JSON.parse(store.get('ll_action_best') || 'null') } catch (e) { G.best = null }
+  try { G.best = JSON.parse(store.get('ll_run_best') || 'null') } catch (e) { G.best = null }
+  if (!Number.isSafeInteger(G.best?.meters) || G.best.meters < 0) G.best = null
   const capsNow = new Float64Array(NC * 6), capsPrev = new Float64Array(NC * 6), capsLerp = new Float64Array(NC * 6)
   let capsInit = false
 
@@ -60,6 +65,7 @@ export function createGame(o) {
     const run=G.action, event=run.step()
     applyPose(body,run.pose)
     G.t=run.clock/60
+    G.meters=run.meters
     G.lv=run.wave?.level || G.lv
     G.idx=run.index
     G.lasers=run.beams
@@ -69,13 +75,15 @@ export function createGame(o) {
     if (event==='form') play('form',{vol:.5})
     if (event==='move') room.setAlarm(false)
     if (run.wave && run.age===run.wave.open && !run.move) play('count',{vol:.25,rate:1.35})
-    if (event==='rush') play('pass',{vol:.52})
+    if (event==='rush') {
+      play('pass',{vol:.48})
+      play('near',{vol:.72,rate:.84+run.speed*.043,room:.25})
+    }
     if (event==='pass') {
       const close=run.beams.some(b=>b.minGap<NEAR)
-      play(close?'near':'dodge',{vol:.6})
+      play('dodge',{vol: close ? .64 : .47, rate: close ? 1.3 : 1})
       G.stats.passes+=run.beams.length
     }
-    if (event==='clear') finish(true)
     if (event!=='hit') return
     G.stats.hits++
     G.hit={part:run.hit.part,pt:run.hit.pt,t:G.t,move:run.move}
@@ -200,19 +208,16 @@ export function createGame(o) {
           play('thud',{vol:.8})
         }
       }
-      if (G.phaseT>1.85) finish(false)
+      if (G.phaseT>1.85) showResult()
     }
-    if (G.mode === 'clearing' && G.phaseT > 2.2) showResult()
     capsPrev.set(capsNow)
   }
   function intro(dt) {
     const t = G.phaseT, full = G.introLen > 2.5
     if (full) {
-      // 照明が点く（ちらついてから全部）→ 扉が閉まる → 警告灯 → 装置の起動 → 3・2・1
+      // 照明が点く → 警告灯 → 装置の起動 → 3・2・1
       const ex = t < 0.25 ? 0.12 : t < 0.32 ? 0.8 : t < 0.4 ? 0.2 : t < 0.55 ? 1.05 * (t - 0.4) / 0.15 + 0.2 : 1.05
       renderer.toneMappingExposure = Math.min(1.05, ex)
-      if (t >= 0.7 && t - dt < 0.7) play('door', { vol: 0.8 })
-      view.setDoors(Math.min(1, Math.max(0, (t - 0.45) / 0.3)))
       if (t >= 1.0 && t - dt < 1.0) room.setAlarm(true)
       if (t >= 1.35 && t - dt < 1.35) play('boot', { vol: 0.6 })
       G.gateGlow = Math.max(0, Math.min(1, (t - 1.35) / 0.4))
@@ -230,11 +235,11 @@ export function createGame(o) {
   const views = ['#vTitle', '#vHow', '#vResult', '#vPause']
   function showView(id) { for (const v of views) $(v).hidden = v !== id }
   function hud(mode) {
-    $('#topPlay').hidden = !(mode === 'play' || mode === 'intro' || mode === 'dying' || mode === 'clearing')
+    $('#topPlay').hidden = !(mode === 'play' || mode === 'intro' || mode === 'dying')
     $('#topPractice').hidden = mode !== 'practice'
     $('#pad').style.visibility=''
     $('#botBar').hidden = mode!=='practice'
-    $('#pad').hidden = !['intro','play','dying','clearing'].includes(mode)
+    $('#pad').hidden = !['intro','play','dying'].includes(mode)
     pad.render(G.action,false)
     if (mode!=='practice') $('#toast').classList.remove('show')
     $('#bLaser').hidden = mode !== 'practice'
@@ -248,16 +253,19 @@ export function createGame(o) {
   function toTitle() {
     G.mode = 'title'; G.paused = false; clearLasers(); o.releaseAll(); body.reset(true); capsInit = false
     view.setDoors(0); G.gateGlow = 0; renderer.toneMappingExposure = 1.05
+    applyPose(body,tracks.run[16])
     showView('#vTitle'); hud('title'); o.onInput(false); renderBest(); music(0); S()?.loop('hum', null)
   }
   function startRun(full) {
     clearLasers(); o.releaseAll(); body.reset(true); capsInit = false
     G.action=new ActionRun(tracks)
-    G.total=G.action.total
+    G.meters=0
+    applyPose(body,tracks.limbo[0])
     G.stats.hits=G.stats.passes=0
     G.idx = 0; G.dodged = 0; G.near = 0; G.t = 0; G.lv = 1; G.result = null; G.shot = ''
     G.mode = 'intro'; G.phaseT = 0; G.introLen = full ? 3.4 : 1.9; G.paused = false
-    view.setDoors(full ? 0 : 1); if (full) renderer.toneMappingExposure = 0.12
+    G.gateGlow = 0
+    renderer.toneMappingExposure = full ? .12 : 1.05
     showView(null); hud('intro'); o.onInput(false)
     const s = S(); if (s) { s.init(); s.loop('hum', 'snd/hum.mp3', VOL.hum) } music(VOL.bgm)
   }
@@ -266,37 +274,31 @@ export function createGame(o) {
     G.mode = 'practice'; G.paused = false; view.setDoors(1); G.gateGlow = 0.4; renderer.toneMappingExposure = 1.05
     showView(null); hud('practice'); o.onInput(true); music(VOL.bgmPractice)
   }
-  function finish(clear) {
-    if (clear) { G.mode = 'clearing'; G.phaseT = 0; view.setDoors(0); play('clear', { vol: 0.8 }); room.setAlarm(false); G.result = { clear: true }; o.onInput(false); return }
-    showResult()
-  }
   function showResult() {
-    const clear = G.mode === 'clearing'
     G.mode = 'result'; o.onInput(false); o.releaseAll()
-    if (!clear) play('over', { vol: 0.6 })
-    const rec = { d: G.dodged, t: Math.round(G.t * 10) / 10, n: G.near, c: clear }
-    const better = !G.best || rec.d > G.best.d || (rec.d === G.best.d && rec.t > G.best.t)
-    if (better) { G.best = rec; store.set('ll_action_best', JSON.stringify(rec)) }
-    G.result = { clear, rec, newBest: better, hit: G.hit }
+    play('over', { vol: .6 })
+    const rec = { meters: G.meters, d: G.dodged, t: G.t, n: G.near }
+    const better = !G.best || rec.meters > G.best.meters
+    if (better) { G.best = rec; store.set('ll_run_best', JSON.stringify(rec)) }
+    G.result = { rec, newBest: better, hit: G.hit }
     renderResult(); showView('#vResult'); hud('result'); music(VOL.bgmResult)
   }
   function lineSpans(el, parts) { el.textContent = ''; for (const p of parts) { const s = document.createElement('span'); s.textContent = p; el.appendChild(s) } }
   function hitTexts() {
     const T = o.T(), h = G.result.hit
-    if (G.result.clear || !h) return { line: T.clearLine(G.total), move: '' }
     const name = k => T.hitParts[k] || k
     return { line: T.hitLine(name(h.part)), move: h.move ? T.lastMove(T.moves[h.move]) : '' }
   }
   function renderResult() {
     if (!G.result) return
     const T = o.T(), r = G.result, tx = hitTexts()
-    $('#rHead').textContent = r.clear ? T.clear : T.over; $('#rHead').classList.toggle('clear', r.clear)
+    $('#rHead').textContent = r.rec.meters + 'm'
     lineSpans($('#rLine'), tx.line); $('#rNeed').textContent = tx.move; $('#rNeed').hidden = !tx.move
-    $('#rDodge').textContent = `${r.rec.d}/${G.total}`; $('#rTime').textContent = fmt(r.rec.t); $('#rNear').textContent = r.rec.n
-    $('#rBest').textContent = G.best ? G.best.d : r.rec.d; $('#rNew').textContent = r.newBest && r.rec.d > 0 ? T.newBest : ''
+    $('#rDodge').textContent = r.rec.d; $('#rTime').textContent = fmt(r.rec.t); $('#rNear').textContent = r.rec.n
+    $('#rBest').textContent = G.best.meters + 'm'; $('#rNew').textContent = r.newBest ? T.newBest : ''
     const img = $('#rShot'); img.hidden = !G.shot; if (G.shot) img.src = G.shot
   }
-  function renderBest() { const T = o.T(); $('#tBest').textContent = G.best ? T.bestLine(G.best.d, fmt(G.best.t)) : '' }
+  function renderBest() { const T = o.T(); $('#tBest').textContent = G.best ? T.bestLine(G.best.meters) : '' }
 
   // 遊び方（数ページ＋下に広告。次へボタンは全ページ同じ要素・同じ位置）
   const ICONS = {
@@ -328,7 +330,7 @@ export function createGame(o) {
   $('#bHow').addEventListener('click', () => openHow('title'))
   $('#bPractice').addEventListener('click', startPractice)
   $('#bHome').addEventListener('click', toTitle); $('#bHome2').addEventListener('click', toTitle)
-  $('#bRetry').addEventListener('click', () => startRun(false))
+  $('#bAgain').addEventListener('click', () => startRun(false))
   $('#bPause').addEventListener('click', () => setPause(true))
   $('#bResume').addEventListener('click', () => setPause(false))
   $('#bQuit').addEventListener('click', toTitle)
@@ -342,7 +344,7 @@ export function createGame(o) {
   syncSnd()
   $('#bShare').addEventListener('click', () => {
     const T = o.T(), r = G.result; if (!r) return
-    const text = T.share(r.clear, r.clear ? G.total : r.rec.d, r.clear ? '' : hitTexts().line.join('').trim()) + '\n#LaserLimbo'
+    const text = T.share(r.rec.meters, hitTexts().line.join('').trim()) + '\n#LaserLimbo'
     const by = ({ ja: '作', ko: '제작' }[(document.documentElement.lang || '').slice(0, 2)] || 'by') + ' @ktomo_dev'
     const withBy = text.replace(/\n(#[^\n]*)$/, '\n' + by + '\n$1')
     open('https://twitter.com/intent/tweet?text=' + encodeURIComponent(withBy) + '&url=' + encodeURIComponent('https://tom3games.com/play/laser-limbo/'), '_blank')
@@ -356,17 +358,24 @@ export function createGame(o) {
   // ---------------------------------------------------------------- 描画の前後
   function frame() {
     beamSound()
-    // 遊んでいる間の表示（数字だけ）
-    if (!$('#topPlay').hidden) { $('#hDodge').textContent = `${G.dodged}/${G.total}`; $('#hLv').textContent = G.lv; $('#hTime').textContent = fmt(G.t) }
   }
-  const list = []
+  const list = [], meterLabel = $('#hDodge'), speedLabel = $('#hTime')
+  const titleBeam = {decorative:true, line: [-1.05,1.39,1.05,1.39], z: 3.5, phase: 'move'}
   function draw() {
+    if (G.action && G.mode !== 'result') {
+      const distance = G.meters + 'm'
+      const speed = G.mode === 'intro' ? '0.0' : G.action.speed.toFixed(1)
+      if (meterLabel.textContent !== distance) meterLabel.textContent = distance
+      if (speedLabel.textContent !== speed) speedLabel.textContent = speed
+    }
     if (!$('#pad').hidden) pad.render(G.action,G.mode==='play' && !G.paused)
     list.length = 0
     for (const L of G.lasers) list.push(L.phase === 'gone' ? null : L)
-    view.update(1 / 60, list, G.gateGlow || 0)
     const a=G.action
-    view.trails(G.mode==='play' && a.move ? tracks[a.move] : null, a ? a.age-a.pressed : 0)
+    if (G.mode==='title') list.push(titleBeam)
+    view.update(G.paused ? 0 : 1/60, list, G.gateGlow || 0, a)
+    view.sparks(G.mode==='dying' && G.hit.pt, G.phaseT)
+    view.trails(G.mode==='play' && a.move ? tracks[a.move] : null, a ? a.age-a.pressed : 0, a?.speed)
   }
   function afterRender() {
     if (!G.shotWanted) return

@@ -6,11 +6,11 @@
 <script id="ghMove">if(location.hostname==='tom3games.github.io'){location.replace('https://tom3games.com/play/laser-limbo/'+location.search+location.hash)}</script>
 <link rel="canonical" href="https://tom3games.com/play/laser-limbo/">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>LASER LIMBO｜技をタップしてレーザーをよける</title>
-<meta name="description" content="反り避け、壁蹴り、前宙。研究施設の通路に迫るレーザーを、6つの技でよける3Dアクションゲーム。">
+<title>LASER LIMBO｜レーザーをよけて何m走れる？</title>
+<meta name="description" content="反り避け、壁蹴り、前宙。研究施設の廊下を走りながら、正面から来るレーザーを6つの技でよける3Dランゲーム。">
 <meta property="og:type" content="website">
 <meta property="og:title" content="LASER LIMBO">
-<meta property="og:description" content="赤い線を読んで、技をタップ。6つの技で全48本をよけろ！">
+<meta property="og:description" content="迫るレーザーを6つの技でよけて、何m走れる？">
 <meta property="og:image" content="https://tom3games.com/play/laser-limbo/og.png?v=1">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -63,14 +63,15 @@ body:has(.view:not([hidden])) #c{pointer-events:none}
 /* 画面（タイトル・遊び方・結果・一時停止）: 全画面は position:fixed;inset:0（100svh は X の中でずれる） */
 .view{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;overflow:hidden}
 .wrap{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;padding:calc(env(safe-area-inset-top) + 12px) 16px calc(var(--bot) + 12px);gap:10px}
-#vTitle{background:linear-gradient(180deg,rgba(8,10,14,.92) 0%,rgba(8,10,14,.4) 30%,rgba(8,10,14,0) 44%,rgba(8,10,14,0) 64%,rgba(8,10,14,.88) 84%)}
-.tbar{align-self:stretch;display:flex;justify-content:flex-end;gap:6px}
-.kicker{margin-top:2px;font:800 13px var(--got);letter-spacing:.18em;color:#ff5a4f;text-shadow:0 0 10px rgba(255,59,48,.6)}
-.logo{font:900 46px/.95 "Avenir Next Condensed","Arial Narrow",ui-sans-serif,sans-serif;letter-spacing:.02em;text-align:center;color:#fff;text-shadow:0 2px 0 #000,0 0 22px rgba(255,59,48,.45)}
+#vTitle{background:linear-gradient(#071323ed,#08162440 28%,#07142288 53%,#06101af5 87%)}
+.tbar{align-self:stretch;display:flex;justify-content:flex-end;gap:6px;align-items:center}
+.kicker{font:800 11px var(--got);letter-spacing:.08em;color:#92efff;text-shadow:0 1px 4px #040e1b;margin:0 auto 0 0}
+.logo{font:900 46px/.95 "Avenir Next Condensed","Arial Narrow",ui-sans-serif,sans-serif;letter-spacing:.02em;text-align:center;color:#fff;text-shadow:0 2px 0 #000,0 0 22px rgba(255,59,48,.45);font-size:clamp(32px,10vw,44px);font-style:italic;white-space:nowrap}
 .logo i{display:block;height:3px;margin:8px auto 0;width:86%;background:linear-gradient(90deg,transparent,#ff3b30 18%,#fff 50%,#ff3b30 82%,transparent);box-shadow:0 0 10px #ff3b30;font-style:normal}
 .lead{font:700 14px/1.5 var(--got);text-align:center;color:#dfe4ea;text-shadow:0 1px 3px #000}
 .lead span{display:inline-block}
-.tsp{flex:1;min-height:16px}
+/* 広告を入れる前から下に約260pxを残す。挿入後は人物の欄が縮む。 */
+.tsp{flex:1 1 0;min-height:52px;max-height:calc(100% - 530px)}
 .best{font:700 12px var(--got);color:#c9d0d8;text-shadow:0 1px 2px #000;min-height:16px}
 .trow{display:flex;gap:10px;align-items:center}
 .btnS{height:60px;min-width:200px;padding:0 26px;border-radius:30px;background:#ff3b30;color:#fff;font:900 20px var(--got);letter-spacing:.06em;display:flex;align-items:center;justify-content:center;gap:10px;box-shadow:0 4px 0 #9e1d16,0 0 24px rgba(255,59,48,.45)}
@@ -96,21 +97,21 @@ body:has(.view:not([hidden])) #c{pointer-events:none}
 #vResult{background:linear-gradient(180deg,rgba(8,10,14,.6),rgba(8,10,14,.94) 34%)}
 #vResult .wrap{gap:7px}
 .rtop{align-self:stretch;display:flex;justify-content:space-between;align-items:center}
-#rShot{flex:0 1 auto;min-height:60px;max-height:30svh;max-width:100%;border-radius:12px;box-shadow:0 0 0 2px rgba(255,59,48,.55),0 6px 18px rgba(0,0,0,.6);object-fit:contain;background:#000}
-#rHead{font:900 34px/1 "Avenir Next Condensed","Arial Narrow",ui-sans-serif,sans-serif;letter-spacing:.04em;color:#ff3b30;text-shadow:0 0 14px rgba(255,59,48,.5)}
-#rHead.clear{color:#7fe3a0;text-shadow:0 0 14px rgba(127,227,160,.5)}
-#rLine{font:800 15px/1.45 var(--got);text-align:center;max-width:360px}
+#rShot{flex:none;min-height:60px;max-height:30svh;max-width:100%;border-radius:12px;box-shadow:0 0 0 2px rgba(255,59,48,.55),0 6px 18px rgba(0,0,0,.6);object-fit:contain;background:#000;width:clamp(96px,32vw,138px);height:auto;aspect-ratio:1}
+#rHead{font:900 34px/1 "Avenir Next Condensed","Arial Narrow",ui-sans-serif,sans-serif;letter-spacing:0;color:#fff;text-shadow:0 0 14px rgba(255,59,48,.5);font-size:clamp(36px,10vw,46px)}
+
+#rLine{font:800 14px/1.45 var(--got);text-align:center;max-width:360px;margin-top:6px}
 #rLine span{display:inline-block}
-#rNeed{font:700 13px var(--got);color:var(--amber)}
-.rgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;width:100%;max-width:380px}
+#rNeed{font:700 12px var(--got);color:var(--amber);margin-top:3px}
+.rgrid{display:grid;grid-template-columns:repeat(3,1fr) 1.22fr;gap:6px;width:100%;max-width:380px}
 .rgrid div{background:#171c23;border-radius:10px;padding:6px 4px;text-align:center}
 .rgrid b{display:block;font:800 18px/1.1 ui-monospace,Menlo,monospace}
 .rgrid small{display:block;font:700 10px/1.3 var(--got);color:var(--muted);margin-top:3px}
-#rNew{font:900 12px var(--got);color:#ffd84a;letter-spacing:.1em}
+#rNew{font:900 12px var(--got);color:#5cf8cf;letter-spacing:.04em}
 .rbtns{display:flex;gap:10px;align-items:center}
-#bRetry{height:52px;min-width:190px;padding:0 22px;border-radius:26px;background:#ff3b30;color:#fff;font:900 18px var(--got);box-shadow:0 3px 0 #9e1d16;display:flex;align-items:center;justify-content:center;gap:8px}
-#bRetry svg{width:20px;height:20px}
-#bShare{width:52px;height:52px;border-radius:12px;background:#000;box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);display:flex;align-items:center;justify-content:center}
+#bAgain{height:48px;min-width:190px;padding:0 22px;border-radius:26px;background:#ff3b30;color:#fff;font:900 18px var(--got);box-shadow:0 3px 0 #9e1d16;display:flex;align-items:center;justify-content:center;gap:8px}
+#bAgain svg{width:20px;height:20px}
+#bShare{width:48px;height:48px;border-radius:12px;background:#000;box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);display:flex;align-items:center;justify-content:center}
 #bShare svg{width:22px;height:22px;fill:#fff}
 #vPause{background:rgba(8,10,14,.78);justify-content:center;align-items:center;gap:14px}
 #vPause p{font:900 26px var(--got);letter-spacing:.1em}
@@ -123,7 +124,7 @@ body:has(.view:not([hidden])) #c{pointer-events:none}
 #ldBar i{display:block;height:100%;width:0;background:#ff3b30;transition:width .2s}
 #pad{position:absolute;bottom:calc(var(--bot) + 10px);left:50%;transform:translateX(-50%);width:min(96%,430px);padding:11px 8px 8px;border-radius:17px;background:linear-gradient(#1e2b38ed,#0a1019fa);box-shadow:0 5px 20px #0008,inset 0 1px #b9dbff50}
 .moves{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-.moves button{position:relative;height:62px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:1px;background:linear-gradient(155deg,#36485a,#1c2837);box-shadow:inset 0 1px #b4d4ed60,0 2px #030910;border-radius:10px;height:clamp(56px,8.7svh,76px);font:800 12px/1.2 var(--got);touch-action:none}
+.moves button{position:relative;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:1px;background:linear-gradient(155deg,#36485a,#1c2837);box-shadow:inset 0 1px #b4d4ed60,0 2px #030910;border-radius:10px;height:clamp(56px,8.7svh,76px);font:800 12px/1.2 var(--got);touch-action:none}
 .moves svg{width:100%;height:39px;height:clamp(35px,5.7svh,48px)}
 .moves button:disabled{opacity:.55}
 .moves button.picked{background:#12594c;box-shadow:inset 0 0 0 2px #61ffd2,0 0 16px #33e7bd55;opacity:1}
@@ -140,8 +141,25 @@ body:has(.view:not([hidden])) #c{pointer-events:none}
 #botBar{gap:5px;padding:0 6px}
 #botBar .big{font-size:12px;padding:0 9px;gap:4px}
 #botBar .big svg{width:16px}
-@media(max-height:700px){.logo{font-size:38px}.wrap{gap:7px}#rShot{max-height:24svh}#vResult .wrap{gap:5px}.item{padding:6px 0}}
+#vTitle .wrap{gap:6px}
+#bStart{height:52px}
+#bPractice{height:40px}
+#tBest:not(:empty){background:#0e1b28c9;border-radius:8px;padding:2px 12px}
+.stats .stat:first-child{font-size:24px;background:#081423ed}
+.stat svg,.stat small{color:#83eaff}
+.finish{display:flex;align-items:center;justify-content:center;gap:14px;width:100%;text-align:center;max-width:390px}
+.finish>div{flex:1;min-width:0}
+#rBest{color:#5cf8cf}
 @media(prefers-reduced-motion:reduce){.moves .demo::after{animation:none}}
+@media(max-height:700px){
+  .wrap{gap:7px}
+  .item{padding:6px 0}
+  .logo{font-size:34px}
+  .lead{font-size:13px}
+  #rShot{width:94px}
+  #vResult .wrap{gap:4px;padding-top:calc(env(safe-area-inset-top) + 6px);padding-bottom:calc(var(--bot) + 6px)}
+  #tmSupport{margin-top:2px!important}
+}
 </style>
 <script>window.__jsUp=false;setTimeout(function(){if(!window.__jsUp){var d=document.getElementById('ldTx');if(d)d.textContent='読み込みに失敗しました。再読み込みしてください / Failed to load. Please reload.'}},12000)</script>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
@@ -157,9 +175,8 @@ body:has(.view:not([hidden])) #c{pointer-events:none}
   </div>
   <div class="top" id="topPlay" hidden>
     <div class="stats">
-      <div class="stat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3 12h18"/><path d="M3 7h3M18 7h3M3 17h3M18 17h3" stroke-width="1.6" opacity=".6"/></svg><span id="hDodge">0</span></div>
-      <div class="stat"><small>LV</small><span id="hLv">1</span></div>
-      <div class="stat"><span id="hTime">0:00</span></div>
+      <div class="stat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M4 19 12 12 20 19M4 11 12 4 20 11"/></svg><span id="hDodge">0m</span></div>
+      <div class="stat"><span id="hTime">0.0</span><small id="hLv">m/s</small></div>
     </div>
     <button class="chip" id="bPause" aria-label="pause"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button>
   </div>
@@ -181,11 +198,11 @@ body:has(.view:not([hidden])) #c{pointer-events:none}
 
 <section id="vTitle" class="view" hidden><div class="wrap">
   <div class="tbar">
+    <p class="kicker" data-t="kicker"></p>
     <button class="chip" id="bLang"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></svg><span class="langName"></span></button>
     <button class="chip" id="bSnd" aria-label="sound"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" stroke="none"/><path id="sndWave" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/><path id="sndX" d="M16 9l5 6M21 9l-5 6" hidden/></svg></button>
   </div>
-  <p class="kicker" data-t="kicker"></p>
-  <h1 class="logo">LASER<br>LIMBO<i></i></h1>
+  <h1 class="logo">LASER LIMBO<i></i></h1>
   <p class="lead" id="tLead"></p>
   <div class="tsp"></div>
   <p class="best" id="tBest"></p>
@@ -204,13 +221,12 @@ body:has(.view:not([hidden])) #c{pointer-events:none}
 
 <section id="vResult" class="view" hidden><div class="wrap">
   <div class="rtop"><button class="chip" id="bHome2" aria-label="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/></svg></button><button class="chip" id="bLang2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></svg><span class="langName"></span></button></div>
-  <img id="rShot" alt="">
-  <p id="rHead"></p>
-  <p id="rLine"></p>
-  <p id="rNeed"></p>
+  <div class="finish">
+    <img id="rShot" alt="">
+    <div><p id="rHead"></p><p id="rNew"></p><p id="rLine"></p><p id="rNeed"></p></div>
+  </div>
   <div class="rgrid"><div><b id="rDodge"></b><small data-t="dodged"></small></div><div><b id="rTime"></b><small data-t="time"></small></div><div><b id="rNear"></b><small data-t="near"></small></div><div><b id="rBest"></b><small data-t="best"></small></div></div>
-  <p id="rNew"></p>
-  <div class="rbtns" data-ad-anchor><button id="bRetry"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v5h5"/></svg><span data-t="retry"></span></button><button id="bShare" aria-label="X"><svg viewBox="0 0 24 24"><path d="M17.8 3h3.1l-6.8 7.8L22 21h-6.2l-4.9-6.4L5.3 21H2.2l7.3-8.3L2 3h6.4l4.4 5.8zm-1.1 16.2h1.7L7.4 4.7H5.6z"/></svg></button></div>
+  <div class="rbtns" data-ad-anchor><button id="bAgain"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v5h5"/></svg><span id="bRetry" data-t="retry"></span></button><button id="bShare" aria-label="X"><svg viewBox="0 0 24 24"><path d="M17.8 3h3.1l-6.8 7.8L22 21h-6.2l-4.9-6.4L5.3 21H2.2l7.3-8.3L2 3h6.4l4.4 5.8zm-1.1 16.2h1.7L7.4 4.7H5.6z"/></svg></button></div>
 </div></section>
 
 <section id="vPause" class="view" hidden>
@@ -223,6 +239,6 @@ body:has(.view:not([hidden])) #c{pointer-events:none}
 
 <script src="sfx.js?v=1"></script>
 <script src="support.js?v=1" data-ja="缶コーヒー" data-en="a can of coffee" data-ko="캔커피" defer></script>
-<script type="module" src="./js/main.js?v=10"></script>
+<script type="module" src="./js/main.js?v=11"></script>
 </body>
 </html>

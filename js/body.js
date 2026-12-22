@@ -217,6 +217,15 @@ function closestIn(poly, x, z) {
 // ---------------------------------------------------------------- 本体
 const RESET_SLIDE = 0.5 // 姿勢リセットで足が立ち位置へ戻る速さ m/s
 
+// 通常走行でも同じ関節と親子関係から補間中の当たり判定を作る。
+export function forwardKinematics({ wp, wq, q, T }) {
+  for (let i = 0; i < NODES.length; i++) {
+    const p = NODES[i].parent
+    if (p < 0) { wp[i].copy(T); wq[i].copy(q[i]) }
+    else { wq[i].multiplyQuaternions(wq[p], q[i]); wp[i].copy(NODES[i].off).applyQuaternion(wq[p]).add(wp[p]) }
+  }
+}
+
 export class Body {
   constructor() {
     const n = this.n = NODES.length
@@ -262,12 +271,8 @@ export class Body {
   }
 
   fk() {
-    const { wp, wq, q } = this
-    for (let i = 0; i < this.n; i++) {
-      const p = NODES[i].parent
-      if (p < 0) { wp[i].copy(this.T); wq[i].copy(q[i]) }
-      else { wq[i].multiplyQuaternions(wq[p], q[i]); wp[i].copy(NODES[i].off).applyQuaternion(wq[p]).add(wp[p]) }
-    }
+    const { wp } = this
+    forwardKinematics(this)
     this.com.set(0, 0, 0)
     for (let k = 0; k < SEGS.length; k++) { const s = SEGS[k]; this.segP[k].lerpVectors(wp[s.from], wp[s.to], s.frac); this.com.addScaledVector(this.segP[k], s.m / MASS) }
   }

@@ -241,7 +241,7 @@ async function suite(name, browser) {
     expect(r.state === 'down' && r.minY > -0.11 && r.nan === 0 && r.can, r); return { state: r.state, minYcm: r2(r.minY * 100) }
   })
   await t(P('掃引: 頭・胸を8方向へ 1.2m 引いて転ぶ→横たわる→起き上がる（床に入らない・立ったまま骨盤が跳ばない・横たわって跳ねない・軸足が滑らない）'), async () => {
-    const r = await p.evaluate(async () => { const { Body, N, NODES } = await import('./js/body.js?v=6'); const { sweep } = await import('./tools/sweep-core.mjs?v=1'); const { out, ...s } = sweep({ Body, N, NODES, V: LL.THREE.Vector3 }); H.rest(); return s })
+    const r = await p.evaluate(async () => { const { Body, N, NODES } = await import('./js/body.js?v=7'); const { sweep } = await import('./tools/sweep-core.mjs?v=1'); const { out, ...s } = sweep({ Body, N, NODES, V: LL.THREE.Vector3 }); H.rest(); return s })
     expect(r.worstMinYmm >= -5 && r.standCm < 3 && r.fallCm < 12 && r.bounceMm < 5 && r.settleMm < 25 && r.slipMm < 2 && r.nan === 0 && r.notStood === 0, r); return r
   })
   await t(P('フレームレートで変わらない: 同じ操作を描画 30fps と 60fps で進めても体は同じ（固定 1/60 秒）'), async () => {
@@ -318,13 +318,29 @@ async function suite2(name, browser) {
     expect(ok,'play')
     await p.tap('#bPause')
     expect(await p.evaluate(()=>{
-      const a=LL.game.G.action,t=a.age
+      const a=LL.game.G.action,t=a.age,d=a.distance
       LL.step(120)
-      return LL.game.G.paused && a.age===t && !a.move
+      return LL.game.G.paused && a.age===t && a.distance===d && !a.move
     }),'pause')
     await p.tap('#bResume')
   })
-  await t(P('本物のタッチで反り避け→1本通過→次の組で被弾・吹き飛び・結果・自己ベスト'),async()=>{
+  await t(P('背後のカメラ・足と腕の振り・距離と連動する床・前方からのレーザー'),async()=>{
+    const r=await p.evaluate(()=>{
+      const a=LL.game.G.action
+      LL.step(0)
+      const z=LL.corridor.root.position.z, d=a.distance, gate=a.gateZ
+      const frame=()=>[LL.N.ankleR,LL.N.handR,LL.N.pelvis].map((j,i)=>LL.body.wp[j][i===2?'y':'z'])
+      const poses=[]
+      for(let i=0;i<24;i++) { LL.step(2); poses.push(frame()) }
+      const ranges=frame().map((_,j)=>Math.max(...poses.map(x=>x[j]))-Math.min(...poses.map(x=>x[j])))
+      const facing=new LL.THREE.Vector3(0,0,-1).applyQuaternion(LL.body.wq[LL.N.pelvis])
+      return {ranges,back:LL.camera.position.z<0 && LL.camera.position.y>2 && facing.z>.95,
+        ground:Math.abs((z-LL.corridor.root.position.z)-(a.distance-d))<.001,
+        ahead:LL.corridor.root.visible && LL.game.view.gate.visible && a.beams[0].z<gate && a.beams[0].z>0}
+    })
+    expect(r.back && r.ground && r.ahead && r.ranges[0]>.7 && r.ranges[1]>.35 && r.ranges[2]>.05,r)
+  })
+  await t(P('タッチで反り避け→着地後も走る→次の組で被弾・吹き飛び・距離と自己ベスト'),async()=>{
     await p.evaluate(()=>{
       window.realTouch=false
       document.querySelector('#pad').addEventListener('pointerdown',e=>{
@@ -335,39 +351,47 @@ async function suite2(name, browser) {
     })
     await p.tap('[data-move="limbo"]')
     const hit=await p.evaluate(()=>{
-      const g=LL.game.G,a=g.action
+      const g=LL.game.G,a=g.action, start=a.distance
       LL.step(35)
-      const pose=LL.body.wp[LL.N.head].y, zoom=LL.camera.zoom, reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
+      const pose=LL.body.wp[LL.N.head].y, mid=a.distance
+      LL.step(50)
+      const running=!a.move && LL.body.wp[LL.N.head].y>1.4 && start<mid && mid<a.distance
       for(let i=0;i<500 && g.mode==='play';i++) LL.sim(1)
       LL.step(0)
-      return {touch:window.realTouch,pose,zoom,reduced,d:g.dodged,mode:g.mode,part:g.hit?.part,shot:g.shot.length}
+      return {touch:window.realTouch,pose,running,d:g.dodged,meters:Math.floor(a.distance),
+        hud:document.querySelector('#hDodge').textContent,mode:g.mode,part:g.hit?.part,shot:g.shot.length}
     })
-    expect(hit.touch && hit.pose<1 && (hit.reduced ? hit.zoom===1 : hit.zoom>1) && hit.d===1 && hit.part && hit.mode==='dying' && hit.shot>100,hit)
+    expect(hit.touch && hit.pose<1 && hit.running && hit.d===1 && hit.part && hit.mode==='dying' &&
+      hit.shot>100 && hit.meters>25 && hit.hud===hit.meters+'m',hit)
     const result=await p.evaluate(()=>{
       LL.step(34)
       const air=LL.body.state==='air' && LL.body.T.z<-.5
       LL.step(90)
       const $=s=>document.querySelector(s)
-      return {air,mode:LL.game.mode,state:LL.body.state,score:$('#rDodge').textContent,best:$('#rBest').textContent,rec:JSON.parse(localStorage.getItem('ll_action_best')),shot:!$('#rShot').hidden}
+      return {air,mode:LL.game.mode,state:LL.body.state,score:$('#rHead').textContent,best:$('#rBest').textContent,
+        rec:JSON.parse(localStorage.getItem('ll_run_best')),shot:!$('#rShot').hidden}
     })
-    expect(result.air && result.mode==='result' && result.state==='down' && result.score==='1/48' && result.best==='1' && result.rec.d===1 && result.shot,result)
+    expect(result.air && result.mode==='result' && result.state==='down' && result.score===hit.hud &&
+      result.best===hit.hud && result.rec.meters===hit.meters && result.rec.d===1 && result.shot,result)
     return hit
   })
-  await t(P('リトライ・早押しで被弾・記録を保持'),async()=>{
-    await p.tap('#bRetry')
+  await t(P('リトライ・早押しで被弾・長いほうの記録を保持'),async()=>{
+    const best=await p.textContent('#rBest')
+    await p.tap('#bAgain')
     const ok=await p.evaluate(()=>{LL.step(120);return LL.game.mode==='play' && LL.game.G.action.age<10})
     expect(ok,'retry')
     await p.tap('[data-move="limbo"]')
-    expect(await p.evaluate(()=>{
+    expect(await p.evaluate(best=>{
       const id=LL.game.G.action.move
       LL.step(320)
-      return id==='limbo' && LL.game.mode==='result' && !LL.game.G.dodged && LL.game.G.best.d===1
-    }),'early')
+      return id==='limbo' && LL.game.mode==='result' && !LL.game.G.dodged &&
+        document.querySelector('#rBest').textContent===best && LL.game.G.meters<LL.game.G.best.meters
+    },best),'early')
   })
-  await t(P('全24組の技をタッチで選んでクリア・全6技・48本'),async()=>{
-    await p.tap('#bRetry')
+  await t(P('6技を実タッチ・旧上限の先も加速して継続・放置で被弾'),async()=>{
+    await p.tap('#bAgain')
     const seen=new Set()
-    for(let i=1;i<=24;i++){
+    for(let i=1;i<=36;i++){
       const id=await p.evaluate(index=>{
         const a=LL.game.G.action
         for(let j=0;j<500 && (!a.wave||a.index<index) && !a.hit;j++) LL.sim(1)
@@ -384,16 +408,19 @@ async function suite2(name, browser) {
       }
     }
     const r=await p.evaluate(()=>{
-      LL.step(300)
-      const g=LL.game.G
-      return {clear:g.result?.clear,score:g.dodged,best:g.best.d,mode:g.mode,head:document.querySelector('#rHead').textContent}
+      const g=LL.game.G,a=g.action
+      for(let i=0;i<200 && a.index===36;i++) LL.sim(1)
+      LL.step(0)
+      const next=g.mode==='play' && a.index===37 && a.speed>7 && a.beams.length===4 && a.dodged>48
+      LL.step(250)
+      return {next,mode:g.mode,meters:g.meters,best:g.best.meters,head:document.querySelector('#rHead').textContent}
     })
-    expect(seen.size===6 && r.clear && r.score===48 && r.best===48 && r.mode==='result' && r.head==='CLEAR',r)
+    expect(seen.size===6 && r.next && r.meters>500 && r.best===r.meters && r.mode==='result' && r.head===r.meters+'m',r)
     return r
   })
   await t(P('P4 当たり判定: 止めた体に 600 本（種類・位置・速さ 2〜25m/s をばらばらに）→ 断面の計算と全部一致（すり抜け・誤判定 0）'), async () => {
     const r = await p.evaluate(async () => {
-      const C = await import('./js/laser-core.js?v=4'); const g = LL.game, G = g.G
+      const C = await import('./js/laser-core.js?v=5'); const g = LL.game, G = g.G
       let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
       const poses = [[], [['hips', [0, -0.3, 0]]], [['head', [-0.3, -0.1, 0]]], [['handR', [0.3, 0.6, -0.2]], ['footL', [0, 0.25, -0.1]]]]
       let mism = 0, n = 0, hits = 0, border = 0; const bad = []
@@ -420,7 +447,7 @@ async function suite2(name, browser) {
   })
   await t(P('P4 全パターン×左右: 立ったままなら必ず当たり、代表姿勢（tools/patterns.mjs）で抜ける'), async () => {
     const r = await p.evaluate(async () => {
-      const C = await import('./js/laser-core.js?v=4'); const g = LL.game, G = g.G; const out = []
+      const C = await import('./js/laser-core.js?v=5'); const g = LL.game, G = g.G; const out = []
       for (const pat of C.PATTERNS) for (const m of pat.mirror ? [false, true] : [false]) {
         g.startPractice(); LL.step(10); G.holdBody = true; const h0 = G.stats.hits
         g.spawnPattern(pat, m, true); for (let i = 0; i < 900 && G.stats.hits === h0 && G.lasers.some(L => L.phase !== 'stop' && L.z > -1); i++) LL.sim(1)
@@ -433,7 +460,7 @@ async function suite2(name, browser) {
   })
   await t(P('P4 寝転んだまま（前・後・横に転んで横たわる）では床の V 字を含むパターンに必ず当たる'), async () => {
     const r = await p.evaluate(async () => {
-      const C = await import('./js/laser-core.js?v=4'); const g = LL.game, G = g.G, b = LL.body; const out = []
+      const C = await import('./js/laser-core.js?v=5'); const g = LL.game, G = g.G, b = LL.body; const out = []
       for (const [dx, dz] of [[0, -1], [0, 1], [1, 0], [-1, 0]]) {
         g.startPractice(); LL.step(10); b.startFall(dx, dz); for (let i = 0; i < 400 && b.state !== 'down'; i++) LL.sim(1); LL.sim(60)
         for (const pat of C.PATTERNS.filter(q => q.lasers.some(L => L.k === 'd' && L.y < 0))) for (const m of pat.mirror ? [false, true] : [false]) {
@@ -448,7 +475,7 @@ async function suite2(name, browser) {
   })
   await t(P('P4 低い fps（20fps）でも同じ所で当たる（固定 60Hz＋掃引）'), async () => {
     const r = await p.evaluate(async () => {
-      const C = await import('./js/laser-core.js?v=4'); const g = LL.game, G = g.G, res = []
+      const C = await import('./js/laser-core.js?v=5'); const g = LL.game, G = g.G, res = []
       for (const dt of [1 / 60, 1 / 30, 1 / 20]) { g.startPractice(); LL.step(10); G.holdBody = true; const h0 = G.stats.hits; g.spawnPattern({ id: 'fast', lv: 1, warn: 0.2, app: 0.6, gap: 0, lasers: [{ k: 'h', y: 1.0 }] }, false, true); LL.advance(1.2, dt); res.push(G.stats.hits > h0 ? G.hit.part + '@' + G.hit.pt[2].toFixed(2) : 'miss'); G.holdBody = false }
       G.lasers = []; G.groups = []; return res
     })
@@ -457,7 +484,7 @@ async function suite2(name, browser) {
   // 姿勢で決めるレーザー（2026-12-21 本人「ユーザーの姿勢とかで決めて欲しい。動かないと避けれないってのを連続させたい」）
   await t(P('姿勢で決める: 代表姿勢の全部の形 × 難しさ 0/0.5/1 × 1〜3本 → 止まったままなら必ず当たる・逃げ道0の配置 0 件・決められない 0 件'), async () => {
     const r = await p.evaluate(async () => {
-      const C = await import('./js/laser-core.js?v=4'); let s = 3; const rand = () => (s = (s * 16807) % 2147483647) / 2147483647
+      const C = await import('./js/laser-core.js?v=5'); let s = 3; const rand = () => (s = (s * 16807) % 2147483647) / 2147483647
       let plans = 0, still = 0, noEsc = 0, none = 0
       for (const P of C.REF) for (const c of P.caps) for (const k of [0, 0.5, 1]) {
         const n = 1 + Math.floor(rand() * 3), D = C.diffAt(k), budget = D.warn + 0.18 + D.app - 0.6 - (C.standDev(c, 0) > C.STAND_TOL ? C.RESET_COST : 0)
@@ -495,6 +522,8 @@ async function suite2(name, browser) {
             const bad=[]
             if((mode==='pause' ? !LL.game.G.paused : LL.game.mode!==mode) || LL.lang()!==lang) bad.push(LL.game.mode+'/'+LL.lang())
             if(document.documentElement.scrollHeight>innerHeight || document.documentElement.scrollWidth>innerWidth) bad.push('scroll')
+            for (const el of document.querySelectorAll('.view:not([hidden]),.view:not([hidden]) .wrap'))
+              if(el.scrollHeight>el.clientHeight+1) bad.push('scroll '+el.className)
             const list=[]
             for(const el of document.querySelectorAll(selectors)){
               const r=el.getBoundingClientRect(), id=el.id||el.dataset.move||el.className
@@ -523,10 +552,20 @@ async function suite2(name, browser) {
           expect(!issues.length,[mode,issues])
         }
         await inspect('title','#vTitle button,.logo,.lead,.kicker')
+        await page.evaluate(()=>{
+          for (const id of ['vTitle','vHow','vResult']) {
+            const slot=document.createElement('div')
+            slot.id=id+'Ad'
+            slot.style.cssText='width:300px;height:250px;flex:none;margin-top:8px'
+            document.querySelector('#'+id+' .wrap').appendChild(slot)
+          }
+        })
+        await page.evaluate(()=>new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(()=>ok()))))
+        await inspect('title','#vTitle button,.logo,.lead,.kicker,#vTitleAd')
         await page.tap('#bStart')
         let y
         for(let i=0;i<3;i++) {
-          await inspect('how','#vHow button,.card,#hPg')
+          await inspect('how','#vHow button,.card,#hPg,#vHowAd')
           const rect=await page.locator('#bHowNext').boundingBox()
           if(i) expect(Math.abs(rect.y-y)<1,'next button moved')
           y=rect.y
@@ -540,13 +579,20 @@ async function suite2(name, browser) {
         await page.tap('#bResume')
         await page.evaluate(()=>{const a=LL.game.G.action;LL.step(a.wave.aim-a.age)})
         await page.tap('[data-move="flip"]')
-        await page.evaluate(()=>LL.step(36))
-        expect(await page.evaluate(()=>LL.game.G.action.move==='flip'),'touch')
+        await page.evaluate(()=>{
+          for(let i=0;i<80 && LL.game.mode==='play';i++) LL.sim(1)
+          LL.step(0)
+        })
+        expect(await page.evaluate(()=>LL.game.mode==='dying' && LL.game.G.action.move==='flip' && LL.game.G.shot.length>100),'touch')
         await page.evaluate(()=>LL.step(140))
         await page.locator('#rShot').evaluate(el=>el.decode())
-        await inspect('result','#vResult button,#rHead,#rLine,#rNeed,#rShot,.rgrid,#rNew,#tmSupport,#tmHome')
-        expect(await page.evaluate(()=>window.__muteOk() && LL.game.G.result.rec.d===0 && LL.game.G.hit?.part && document.querySelector('#rNeed').textContent.includes(LL.texts[LL.lang()].moves.flip)),'mute/hit')
+        await inspect('result','#vResult button,#rHead,#rLine,#rNeed,#rShot,.rgrid,#rNew,#tmSupport,#tmHome,#vResultAd')
+        expect(await page.evaluate(()=>window.__muteOk() && LL.game.G.result.rec.d===0 &&
+          LL.game.G.meters>0 && document.querySelector('#rHead').textContent===Math.floor(LL.game.G.action.distance)+'m' &&
+          document.querySelector('#rBest').textContent===document.querySelector('#rHead').textContent && LL.game.G.hit?.part && document.querySelector('#rNeed').textContent.includes(LL.texts[LL.lang()].moves.flip)),'mute/hit')
         await page.tap('#bHome2')
+        await inspect('title','#vTitle button,.logo,.lead,.kicker,#tBest,#vTitleAd')
+        expect((await page.textContent('#tBest')).includes(await page.textContent('#rBest')),'title best')
         await page.tap('#bPractice')
         await inspect('practice','#topPractice button,#botBar button,.ttl')
         expect(!page.errs.length,page.errs)

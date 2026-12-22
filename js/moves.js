@@ -1,8 +1,8 @@
 // 60 Hz. 各キーは骨盤の位置と回転、背骨、両脚、両腕の目標（m・度）。
 // X はカメラから見て左。長い回転は角度を連続に保って補間する。
-import { Euler } from 'three'
-import { N, NODES, project } from './body.js?v=6'
-import { capsulesOf, COLLIDERS, CW, CH } from './laser-core.js?v=4'
+import { Euler, Quaternion, Vector3 } from 'three'
+import { N, NODES, project, forwardKinematics } from './body.js?v=7'
+import { capsulesOf, COLLIDERS, CW, CH } from './laser-core.js?v=5'
 
 const rad = Math.PI / 180
 const rest = [0, 0, 0, 0, 0, 0, 0, 0, 4, 8, 2, 3, 7, 14]
@@ -57,12 +57,12 @@ const keys = {
   split: [
     rest,
     load,
-    [17, 0, 1.1, 0, 6, 0, 0, 3, 9, 15, 21, 35, 126, 10],
+    [15, 0, 1.1, 0, 6, 0, 0, 3, 9, 15, 21, 35, 126, 10],
     [26, 0, 1.46, 0, 1, 0, 0, -8, 27, 9, 69, 11, 103, 8],
     [35, 0, 1.56, 0, 0, 0, 0, -17, 36, 4, 87, 18, 75, 7],
     [43, 0, 1.45, 0, -3, 0, 0, -11, 34, 6, 74, 5, 98, 9],
-    [56, 0, 1.01, 0, -8, 0, 0, 0, 16, 16, 19, -10, 62, 12],
-    [62, ...land.slice(1)],
+    [59, 0, 1.01, 0, -8, 0, 0, 0, 16, 16, 19, -10, 62, 12],
+    [65, ...land.slice(1)],
     end,
   ],
 }
@@ -87,7 +87,7 @@ function sample(track, frame, j, side = 0) {
 }
 
 function pose(body, id, frame) {
-  const mirror = id === 'right' ? -1 : 1,
+  const mirror = id === 'left' ? -1 : 1,
     track = keys[id]
   const v = (j) => sample(track, frame, j)
   const q = body.q,
@@ -148,32 +148,95 @@ function pose(body, id, frame) {
   body.fk()
 }
 
-// 起動時に一度だけ同じ Body から軌道とカプセルを作る。再生時も判定時も整数コマ。
+// ラボの体は -Z 向き。技を作ってから世界の +Z に向け、左右と奥行きも一緒に回す。
+const forward = new Quaternion().setFromEuler(new Euler(0, Math.PI, 0))
+function capture(body) {
+  body.T.applyQuaternion(forward)
+  body.q[0].premultiply(forward)
+  body.fk()
+  return { T: body.T.clone(), q: body.q.map(q => q.clone()), caps: capsulesOf(body.wp, body.wq) }
+}
+
+// 1周期は左右2歩。接地中の足は床と同速で後ろへ送り、蹴り上げて膝を前に運ぶ。
+// 位相、足首の前後と高さ、足の傾き。逆脚は半周期ずらす。
+export const STRIDE = 3.6
+const strideKeys = [
+  [0, -.22, .081, 0], [2, -.02, .081, 0], [4, .18, .081, 0],
+  [6, .38, .146, -30], [9, .57, .38, -63], [13, .48, .66, -86],
+  [18, .18, .56, -69], [23, -.24, .42, -36], [27, -.49, .32, -8],
+  [31, -.54, .19, 6], [34, -.41, .12, 3], [36, -.22, .081, 0],
+]
+function stride(body, t) {
+  const a = t * Math.PI / 18, twist = Math.cos(a + .65)
+  const q = body.q
+  body.T.set(.026 * Math.cos(a - .3), .951 - .041 * Math.cos(2 * a - .7), 0)
+  rotate(q[0], -6, 7 * twist, -3 * Math.cos(a))
+  for (const j of [N.spineL, N.spineM, N.spineU, N.chest]) rotate(q[j], -2, -4 * twist, .8 * Math.cos(a))
+  rotate(q[N.neck], 11, 8 * twist)
+  for (const f of body.feet) {
+    const s = f.side, k = s > 0 ? 'R' : 'L'
+    rotate(q[f.hip], 0)
+    rotate(q[N['sh' + k]], -5 - 40 * twist * s, -9 * s, 11 * s)
+    rotate(q[N['elbow' + k]], 84 - 12 * twist * s)
+  }
+  body.fk()
+  for (const f of body.feet) {
+    const v = j => sample(strideKeys, (t + (f.side < 0 ? 18 : 0)) % 36, j)
+    body.leg2(f, new Vector3(.093 * f.side, v(2), v(1)))
+    rotate(q[f.ankle], v(3))
+    q[f.ankle].premultiply(body.wq[f.knee].clone().invert())
+    project(NODES[f.ankle], q[f.ankle])
+  }
+  body.fk()
+}
+
 export function bakeMoves(body) {
   const tracks = {}
   for (const id of MOVES) {
-    const track = (tracks[id] = []),
-      duration = keys[id][keys[id].length - 1][0]
+    const track = (tracks[id] = []), duration = keys[id][keys[id].length - 1][0]
     for (let frame = 0; frame <= duration; frame++) {
       pose(body, id, frame)
-      const blend = Math.min(1, frame / 7, (duration - frame) / 10)
-      if (blend < 1) {
-        body.T.lerp(body.Tstand, 1 - blend)
-        body.q.forEach((q, i) => q.slerp(body.qStand[i], 1 - blend))
-        body.fk()
-      }
-      // 補間後に靴底を確認。
-      const low = Math.min(...body.feet.flatMap((f) => [body.wp[f.toeN].y, body.wp[f.heelN].y]))
-      if (low < 0.01) {
-        body.T.y += 0.01 - low
-        body.fk()
-      }
-      track.push({ T: body.T.clone(), q: body.q.map((q) => q.clone()), caps: capsulesOf(body.wp, body.wq) })
+      const low = Math.min(...body.feet.flatMap(f => [body.wp[f.toeN].y, body.wp[f.heelN].y]))
+      if (low < .01) body.T.y += .01 - low
+      track.push(capture(body))
     }
   }
-  applyPose(body, tracks.limbo[0])
+  tracks.run = Array.from({length: 72}, (_, i) => {
+    stride(body, i / 2)
+    const low = Math.min(...body.feet.map(f => Math.min(body.wp[f.toeN].y, body.wp[f.heelN].y)))
+    body.T.y += Math.max(0, .013 - low)
+    return capture(body)
+  })
+  body.reset(true)
   return tracks
 }
+
+// 前後2コマを交互に書く。踏切と着地の間も判定に使う骨は表示と同じ。
+export function poseBuffer() {
+  return { T: new Vector3(), q: NODES.map(() => new Quaternion()), wp: NODES.map(() => new Vector3()),
+    wq: NODES.map(() => new Quaternion()), caps: new Float64Array(COLLIDERS.length * 6) }
+}
+export const RECOVER = 74
+export function movingPose(out, gait, track, frame) {
+  if (!track || frame >= RECOVER) return gait
+  const u = Math.min(1, frame / 8, (RECOVER - frame) / 16)
+  const move = track[frame]
+  if (u === 1) return move
+  const f = u * u * (3 - 2 * u)
+  out.T.lerpVectors(gait.T, move.T, f)
+  out.q.forEach((q, i) => q.slerpQuaternions(gait.q[i], move.q[i], f))
+  forwardKinematics(out)
+  capsulesOf(out.wp, out.wq, out.caps)
+  let lift = 0
+  for (let i = 0; i < COLLIDERS.length; i++)
+    lift = Math.max(lift, COLLIDERS[i].r - Math.min(out.caps[i*6+1],out.caps[i*6+4]))
+  if (lift > 0) {
+    out.T.y += lift
+    for (let i = 1; i < out.caps.length; i += 3) out.caps[i] += lift
+  }
+  return out
+}
+
 export function applyPose(body, pose) {
   body.T.copy(pose.T)
   pose.q.forEach((q, i) => body.q[i].copy(q))
@@ -185,7 +248,8 @@ export function knockback(body) {
   const start = body.T.clone(),
     from = body.q.map((q) => q.clone())
   const target = body.qRest.map((q) => q.clone())
-  rotate(target[0], -88, 23, 0)
+  rotate(target[0], 88, 203, 0)
+  const spin = new Quaternion()
   rotate(target[N.shR], 42, 0, 81)
   rotate(target[N.shL], 30, 0, -58)
   rotate(target[N.hipR], 22, 0, 22)
@@ -197,7 +261,9 @@ export function knockback(body) {
     const u = Math.min(1, t / 0.68),
       e = 1 - (1 - u) ** 2
     body.q.forEach((q, i) => q.slerpQuaternions(from[i], target[i], e))
-    body.T.set(start.x * (1 - e), start.y * (1 - u) + 0.12 * u + 2.1 * u * (1 - u), start.z + (-1.08 - start.z) * e)
+    rotate(spin, 360 * e)
+    body.q[0].premultiply(spin)
+    body.T.set(start.x * (1 - e), start.y * (1 - u) + 0.12 * u + 3.3 * u * (1 - u), start.z + (-1.08 - start.z) * e)
     body.fk()
     const caps = capsulesOf(body.wp, body.wq)
     let lift = 0,

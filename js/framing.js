@@ -1,32 +1,50 @@
 import { Vector3 } from 'three'
-import { COLLIDERS } from './laser-core.js?v=4'
+import { COLLIDERS, CW, CH } from './laser-core.js?v=5'
 
-// カプセルをカメラの上下左右の面の内側に置ける最短距離。
-// 画面の中心を得点欄と技パネルの間に移し、ズーム分もあらかじめ空ける。
+// 背後から少し見下ろす。人物を下寄りに置き、奥の門と手前の靴の両方を
+// HUD とパッドの間に収める。リサイズ時のみ投影を解き直す。
 export function frameAction(camera, tracks, width, height, top, bottom, title) {
-  const look = new Vector3(0, title ? 0.9 : 1.16, 0)
-  const dir = new Vector3(0.235, 0.26, -0.937).normalize()
-  const right = new Vector3().crossVectors(new Vector3(0, 1, 0), dir).normalize()
-  const up = new Vector3().crossVectors(dir, right)
-  const focal = height / (2 * Math.tan((camera.fov * Math.PI) / 360))
-  const sx = (2 * focal * 1.055) / (width - 12),
-    sy = (2 * focal * 1.055) / Math.max(100, bottom - top - 16)
-  let d = title ? 3 : 3.3
-  const p = new Vector3()
-  function include(x, y, z, r) {
-    p.set(x, y, z).sub(look)
-    d = Math.max(d, p.dot(dir) + Math.max((Math.abs(p.dot(right)) + r) * sx, (Math.abs(p.dot(up)) + r) * sy) + r)
+  const space = Math.max(48, bottom - top)
+  const center = top + space * (title ? .5 : .575)
+  const look = new Vector3(0, title ? .92 : 1.12, 0)
+  const dir = new Vector3(), right = new Vector3(), up = new Vector3(), p = new Vector3()
+  const focal = height / (2 * Math.tan(camera.fov * Math.PI / 360))
+  const margin = title ? 4 : 10
+  function fits(x, y, z, r) {
+    p.set(x, y, z).sub(camera.position)
+    const f = focal / (-p.dot(dir) - r)
+    const py = center - p.dot(up) * f
+    return f > 0 && (Math.abs(p.dot(right)) + r) * f < width * .5 - margin &&
+      py - r * f >= top + margin && py + r * f <= top + space - margin
   }
-  for (const track of title ? [[tracks.limbo[0]]] : Object.values(tracks)) {
-    for (const { caps } of track) {
-      for (let k = 0; k < caps.length; k += 3) include(caps[k], caps[k + 1], caps[k + 2], COLLIDERS[Math.floor(k / 6)].r)
+  function allFit() {
+    dir.subVectors(camera.position, look).normalize()
+    right.set(dir.z, 0, -dir.x).normalize()
+    up.crossVectors(dir, right)
+    if (!title) {
+      for (const x of [-CW, CW]) {
+        if (!fits(x, CH, 16, .04) || !fits(x, 0, 0, .04)) return false
+      }
     }
+    for (const track of title ? [tracks.run] : Object.values(tracks)) {
+      for (const { caps } of track) {
+        for (let i = 0; i < caps.length; i += 3) {
+          if (!fits(caps[i], caps[i+1], caps[i+2], COLLIDERS[Math.floor(i / 6)].r)) return false
+        }
+      }
+    }
+    return true
   }
-  if (!title) {
-    for (const x of [-1.05, 1.05]) for (const y of [0, 2.5]) include(x, y, 0, 0)
+  let lo = 2, hi = 58
+  const set = d => camera.position.set(title ? .62 : .32, title ? 2.55 : 3.35, -d)
+  for (let i = 0; i < 14; i++) {
+    const d = (lo + hi) / 2
+    set(d)
+    if (allFit()) hi = d
+    else lo = d
   }
-  camera.position.copy(look).addScaledVector(dir, d)
+  set(hi)
   camera.lookAt(look)
-  camera.setViewOffset(width, height, 0, (height - top - bottom) / 2, width, height)
+  camera.setViewOffset(width, height, 0, height / 2 - center, width, height)
   camera.updateMatrixWorld()
 }

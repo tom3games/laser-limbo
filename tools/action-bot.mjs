@@ -1,15 +1,15 @@
 // node tools/action-bot.mjs [試行数]。乱数は配置とタップで別系列。
 import assert from 'node:assert/strict'
 import { PerspectiveCamera, Vector3 } from 'three'
-import { frameAction } from '../js/framing.js?v=1'
-import { Body } from '../js/body.js?v=6'
-import { bakeMoves, applyPose, MOVES, knockback } from '../js/moves.js?v=1'
-import { ActionRun, clears, planMove, STAGES } from '../js/action.js?v=1'
-import { capsulesOf, COLLIDERS, CW, CH } from '../js/laser-core.js?v=4'
-import { icons } from '../js/pad.js?v=1'
-import ja from '../js/lang-ja.js?v=5'
-import en from '../js/lang-en.js?v=5'
-import ko from '../js/lang-ko.js?v=3'
+import { frameAction } from '../js/framing.js?v=2'
+import { Body, N } from '../js/body.js?v=7'
+import { bakeMoves, applyPose, MOVES, STRIDE, RECOVER, knockback, movingPose, poseBuffer } from '../js/moves.js?v=2'
+import { ActionRun, clears, planMove, STAGES } from '../js/action.js?v=2'
+import { ZS, capsulesOf, COLLIDERS, CW, CH } from '../js/laser-core.js?v=5'
+import { icons } from '../js/pad.js?v=2'
+import ja from '../js/lang-ja.js?v=6'
+import en from '../js/lang-en.js?v=6'
+import ko from '../js/lang-ko.js?v=4'
 
 const body = new Body(),
   tracks = bakeMoves(body)
@@ -18,9 +18,10 @@ const trials = Number(process.argv[2] || 200)
 assert(Number.isInteger(trials) && trials > 0)
 for (const lang of [ja, en, ko]) {
   assert.equal(lang.how.length, 3)
+  assert(lang.share(537, '').includes('537m') && lang.bestLine(537).includes('537m'))
   for (const id of MOVES) assert(lang.moves[id] && icons[id])
 }
-for (const id of MOVES) {
+for (const id of [...MOVES, "run"]) {
   for (const pose of tracks[id]) {
     applyPose(body, pose)
     assert(body.measure().lenErr < 1e-7)
@@ -42,7 +43,28 @@ for (const id of MOVES) {
   assert(body.state === 'down' && body.T.z < -0.5 && !body.nanCount)
   body.reset(true)
 }
-// 狭い画面でも最大ズームで全身が入る。DOMの実寸での検査は verify.mjs。
+assert(tracks.left[34].T.x > .45 && tracks.right[34].T.x < -.45)
+const temp = poseBuffer()
+for (const id of MOVES) for (const gait of tracks.run) {
+  for (let f=1; f<RECOVER; f++) {
+    const pose = movingPose(temp,gait,tracks[id],f)
+    if (pose !== temp) continue
+    applyPose(body,pose)
+    const caps = capsulesOf(body.wp,body.wq)
+    for (let j=0; j<caps.length; j++) assert(Math.abs(caps[j]-pose.caps[j])<1e-8)
+    for (const foot of body.feet) assert(Math.min(body.wp[foot.toeN].y, body.wp[foot.heelN].y) >= 0)
+  }
+}
+const motion = tracks.run.map(p => {
+  applyPose(body,p)
+  return [body.wp[N.ankleR].z,body.wp[N.handR].z,body.T.y]
+})
+for(const [i,min] of [.9,.45,.06].entries()){
+  const values = motion.map(m=>m[i])
+  assert(Math.max(...values)-Math.min(...values)>min)
+}
+assert(motion[0][0] > motion[4][0] && Math.abs(motion[0][0]-motion[4][0]-.2)<.001)
+// 狭い画面でも奥の門と全身が入る。DOMの実寸での検査は verify.mjs。
 for (const [width, height] of [
   [360, 640],
   [390, 844],
@@ -52,8 +74,9 @@ for (const [width, height] of [
   const top = 50,
     bottom = height - 220
   frameAction(camera, tracks, width, height, top, bottom, false)
-  camera.zoom = 1.048
-  camera.updateProjectionMatrix()
+  assert(camera.position.z < 0 && camera.position.y > CH)
+  assert(new Vector3(CW,CH,16).project(camera).y < 1 - 2*top/height)
+  assert(new Vector3(CW,1,0).project(camera).x < 0)
   const p = new Vector3()
   for (const track of Object.values(tracks))
     for (const { caps } of track) {
@@ -64,31 +87,43 @@ for (const [width, height] of [
       }
     }
 }
-for (const [i, ids] of STAGES.entries())
+for (const [i, {ids}] of STAGES.entries())
   for (const id of new Set(ids)) {
     for (const r of [0, 0.43, 0.99]) {
-      const w = planMove(tracks, { id, level: i + 1, n: i === 0 ? 1 : i === 3 ? 3 : 2 }, () => r)
+      const w = planMove(tracks, { id, level: i + 1 }, () => r)
       const test = (move, t) => clears(tracks[move], w.specs, w.flight, w.arrival - t)
       for (let t = w.open; t <= w.close; t++) assert(test(id, t), id)
       assert(!test(id, 0) && !test(id, w.arrival - 1), id)
       assert(MOVES.some((m) => !test(m, w.aim)))
-      if (i === 3)
-        assert.deepEqual(
-          MOVES.filter((m) => test(m, w.aim)),
-          [id]
-        )
-      assert(w.open >= 35)
+      assert(w.open >= 20)
+      // 実際の走りの位相を変えて、無操作と緑の両端を本番の時計で検査。
+      for (let j=0; j<72; j++) for (const tap of [null,w.open,w.close]) {
+        const a = new ActionRun(tracks, () => r)
+        a.level = i+1
+        a.bag = [{id,level:i+1}]
+        a.distance = i*95 + STRIDE*j/72
+        assert.equal(a.step(),'warn')
+        assert(a.gateZ > ZS)
+        assert.equal(a.beams.length,STAGES[i].n)
+        while (!a.hit && !a.passed && a.age < w.arrival+22) {
+          if (a.age === tap) assert(a.tap(id))
+          if (a.step() === 'move') assert(Math.abs(a.gateZ-ZS)<1e-8)
+        }
+        assert(tap == null ? a.hit : a.passed, [id,i,j,tap].join('/'))
+      }
     }
   }
+
 function simulate(seed, policy) {
   const run = new ActionRun(tracks, rng(seed * 9876543)),
     random = rng(seed * 521 + 799)
-  let time, move
-  assert.equal(run.total, 48)
-  assert(run.order.every(({ id }, i) => !i || run.order[i - 1].id !== id))
-  while (!run.hit && !run.clear) {
+  let time, move, previous
+  while (!run.hit) {
+    const d = run.distance
     if (run.step() === 'warn') {
       const w = run.wave
+      assert.notEqual(previous, w.id)
+      previous = w.id
       time = w.aim
       move = w.id
       if (policy === 'idle') move = null
@@ -98,27 +133,33 @@ function simulate(seed, policy) {
       }
       if (policy === 'late') time = w.open + 30
       if (policy === 'skilled') time += Math.floor(random() * 11) - 5
+      if (policy === 'perfect' && run.index === 1001) return run.meters
       if (MOVES.includes(policy)) move = policy
     }
-    if (run.wave && move && run.age === time) {
+    assert(run.distance > d)
+    if (run.wave && move && run.age === time && !run.hit) {
       assert(run.tap(move))
       assert(!run.tap(move))
     }
-    assert(run.clock < 7200)
+    assert(run.index <= 1000)
   }
-  assert.equal(run.clear, run.dodged === run.total)
-  return run.dodged
+  assert.notEqual(policy, 'perfect', 'hit at ' + run.index)
+  if (policy === 'idle') assert.equal(run.index, 1)
+  const score = run.meters
+  run.step()
+  assert.equal(run.meters, score)
+  return score
 }
+console.log('1000 waves', simulate(1, 'perfect'))
+const means = {}
 for (const policy of ['idle', 'random', 'late', 'skilled', ...MOVES]) {
   const scores = Array.from({ length: trials }, (_, i) => simulate(i + 1, policy)).sort((a, b) => a - b)
-  const hist = {}
-  for (const n of scores) hist[n] = (hist[n] || 0) + 1
-  const avg = scores.reduce((s, n) => s + n, 0) / trials
-  console.log(policy, avg.toFixed(2), hist)
-  if (policy === 'idle') assert.equal(avg, 0)
-  else if (policy === 'skilled') assert.equal(avg, 48)
-  else if (policy === 'late') assert(avg >= 20 && avg <= 28)
-  else if (policy === 'random' && trials >= 100) assert(avg > 0.15 && avg < 4 && !hist[48])
-  else assert(!hist[48])
+  const avg = means[policy] = scores.reduce((s, n) => s + n, 0) / trials
+  console.log(policy, avg.toFixed(2), [0, .1, .5, .9, 1].map(p => scores[Math.floor((trials-1)*p)]))
+}
+if (trials >= 100) {
+  assert(means.idle < means.random && means.random < 60)
+  assert(means.late > 100 && means.skilled > 1.6 * means.late)
+  for (const id of MOVES) assert(means[id] < 65)
 }
 console.log('action checks passed')

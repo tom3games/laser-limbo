@@ -200,3 +200,127 @@ export function buildRoom(scene, { CW, CH, Z0, Z1, OX }) {
   }
   return { blockers, beacons, lights, update, setAlarm(v) { forced = v }, get alarm() { return alarm }, get dbg() { return { hold, lostT, forced, age } } }
 }
+
+// 走行用の研究棟。12m ごとに同じ継ぎ目に戻す。距離が伸びてもメッシュは増えない。
+export function buildCorridor(scene, CW) {
+  const root = new THREE.Group()
+  root.name = 'corridor'
+  scene.add(root)
+  const length = 108, height = 4.6, period = 12
+  function surface(map, w, h, x, y, rx, ry, brightness) {
+    map.wrapS = map.wrapT = THREE.RepeatWrapping
+    const material = new THREE.MeshStandardMaterial({
+      map, roughness: .52, metalness: .26, emissiveMap: map, emissive: 0xffffff,
+      emissiveIntensity: brightness,
+    })
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(w,h), material)
+    plane.rotation.set(rx, ry, 0)
+    plane.position.set(x, y, 12)
+    plane.receiveShadow = true
+    root.add(plane)
+  }
+  const floor = tex(512,1024,(c,w,h) => {
+    c.fillStyle = '#101e2b'
+    c.fillRect(0,0,w,h)
+    for (let j=0; j<4; j++) {
+      const y=j*256
+      const g=c.createLinearGradient(0,0,w,0)
+      for (const [t,color] of [[0,'#1c3140'],[.16,'#597284'],[.5,'#3c5064'],[.84,'#597284'],[1,'#1c3140']]) g.addColorStop(t,color)
+      c.fillStyle=g
+      c.fillRect(3,y+3,506,251)
+      c.fillStyle='#91a8b6'
+      c.fillRect(3,y+3,506,2)
+      for (const s of [0,1]) {
+        c.save()
+        if (s) { c.translate(w,0); c.scale(-1,1) }
+        c.fillStyle='#0f2333'
+        c.fillRect(20,y,41,256)
+        c.fillRect(95,y,3,256)
+        c.fillStyle='#69ecff'
+        c.fillRect(35,y,7,222)
+        c.fillStyle='#d7ebee'
+        for(let k=0;k<4;k++) c.fillRect(70,y+28+k*13,13,5)
+        c.restore()
+      }
+    }
+    for(const y of [300,355]) {
+      c.beginPath()
+      c.moveTo(184,y); c.lineTo(256,y+39); c.lineTo(328,y)
+      c.strokeStyle='#95c1cd'; c.lineWidth=13; c.stroke()
+    }
+  })
+  floor.repeat.y=length/4
+  surface(floor,CW*2,length,0,0,-Math.PI/2,0,.17)
+
+  const wall = tex(2048,1024,(c,w,h) => {
+    c.fillStyle='#0e1b29'
+    c.fillRect(0,0,w,h)
+    for(let j=0;j<8;j++) {
+      const x=256*j
+      c.fillStyle='#52697a'; c.fillRect(x+4,5,248,1000)
+      c.fillStyle='#8da4b0'; c.fillRect(x+7,8,242,920)
+      c.fillStyle='#365266'; c.fillRect(x+7,842,242,86)
+      c.fillStyle='#162c40'; c.fillRect(x+25,870,206,30)
+      for(let i=0;i<14;i++) {
+        c.fillStyle='#566978'; c.fillRect(x+29+14*i,872,6,26)
+      }
+      c.fillStyle='#86faff'; c.fillRect(x+7,965,240,8)
+      c.fillStyle='#132636'; c.fillRect(x,48,256,394)
+      c.fillStyle='#203d50'; c.fillRect(x+6,68,244,330)
+      for(let i=0;i<3;i++){
+        c.fillStyle='#071524'; c.fillRect(x+22+i*80,93,42,263)
+        c.fillStyle='#5f7987'; c.fillRect(x+32+i*80,93,10,263)
+      }
+    }
+    // 観察窓、奥に見える冷却タンクと計器
+    for (const x of [20,1044]) {
+      c.fillStyle='#0a1b28'; c.fillRect(x,474,706,347)
+      const g=c.createLinearGradient(0,490,0,804)
+      g.addColorStop(0,'#315a6d'); g.addColorStop(.35,'#132637'); g.addColorStop(1,'#0e1828')
+      c.fillStyle=g; c.fillRect(x+12,486,682,322)
+      for(let j=0;j<5;j++){
+        const a=x+40+j*135
+        const tube=c.createLinearGradient(a,0,a+93,0)
+        tube.addColorStop(0,'#143340'); tube.addColorStop(.28,'#5495a4'); tube.addColorStop(1,'#0c2233')
+        c.fillStyle=tube; c.fillRect(a,540,93,248)
+        c.fillStyle='#070e1c'; c.fillRect(a,554,93,28); c.fillRect(a,725,93,50)
+        c.fillStyle='#74efff'; c.fillRect(a+14,555,65,5)
+        c.fillStyle='#ffbe54'; c.fillRect(a+12,737,8,7)
+      }
+      c.fillStyle='#bffaff19'
+      c.beginPath(); c.moveTo(x+224,486); c.lineTo(x+388,486); c.lineTo(x+222,808); c.lineTo(x+58,808); c.fill()
+      for (const dx of [213,485]) { c.fillStyle='#0f1e2a'; c.fillRect(x+dx,474,16,347) }
+      c.fillStyle='#244155'; c.fillRect(x+770,470,208,343)
+      c.fillStyle='#e6a13a'; c.fillRect(x+770,478,208,18)
+      c.fillStyle='#172b3a'; c.fillRect(x+801,556,143,108)
+      c.fillStyle='#96edf9'; c.fillRect(x+816,572,46,11)
+      for(let i=0;i<8;i++) c.fillRect(x+818+i*14,639-i%3*6,8,10+i%3*6)
+    }
+  })
+  wall.repeat.x=length/period
+  for(const s of [-1,1]) surface(wall,length,height,s*CW,height/2,0,-s*Math.PI/2,.36)
+  const ceiling = tex(256,512,(c,w,h)=>{
+    c.fillStyle='#152c3c'; c.fillRect(0,0,w,h)
+    c.fillStyle='#435768'; c.fillRect(6,6,w-12,h-12)
+    c.fillStyle='#c1f8ff'; c.fillRect(88,64,80,384)
+  })
+  ceiling.repeat.y=length/3
+  surface(ceiling,CW*2,length,0,height,Math.PI/2,0,1)
+  // 同じ部材はまとめて描く。壁面の継ぎ目と照明が距離の目印。
+  function fittings(color, placements) {
+    const m = new THREE.InstancedMesh(new THREE.BoxGeometry(),new THREE.MeshBasicMaterial({color,toneMapped:false}),placements.length)
+    const mat=new THREE.Matrix4()
+    placements.forEach(([x,y,z,w,h,d],i)=>m.setMatrixAt(i,mat.makeScale(w,h,d).setPosition(x,y,z)))
+    root.add(m)
+  }
+  const ribs=[], lights=[], trims=[]
+  for(let z=-42;z<66;z+=3) for(const s of [-1,1]) {
+    ribs.push([s*CW,2.24,z,.105,4.48,.17],[s*CW,2.65,z+1.5,.12,.28,3])
+    lights.push([s*(CW-.07),2.64,z+1.5,.022,.07,2.4],[s*(CW-.057),1.48,z,.012,1.72,.065])
+    trims.push([s*(CW-.06),.39,z,.013,.22,.09])
+  }
+  fittings(0x162531,ribs)
+  fittings(0x93edff,lights)
+  fittings(0xffb54c,trims)
+  return {root, scroll(distance) { root.position.z = -(distance % period) }}
+}
